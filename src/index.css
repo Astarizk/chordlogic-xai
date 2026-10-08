@@ -1,0 +1,158 @@
+@import url('https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  /* === COLORS ===
+     Edit these to change the overall color scheme.
+     Palette: deep espresso · warm brown · ivory · honey gold */
+  --color-background: #15110d;
+  --color-foreground: #fff7ec;
+  --color-card: #3c2b21;
+  --color-card-foreground: #fff7ec;
+  --color-primary: #f1d696;
+  --color-primary-foreground: #302016;
+  --color-secondary: #21170f;
+  --color-secondary-foreground: #fff7ec;
+  --color-muted: #49372a;
+  --color-muted-foreground: #cdbb9f;
+  --color-accent: #f1d696;
+  --color-accent-foreground: #302016;
+  --color-border: #947655;
+  --color-ring: #f1d696;
+  --color-bot-bubble: #4a3528;
+  --color-bot-foreground: #fff7ec;
+  --color-bot-accent: #ffe3a8;
+
+  /* === FONTS ===
+     Edit these to change the fonts used throughout the app */
+  --font-display: 'Lora', serif;
+  --font-sans: 'Nunito', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-acoustic: 'Fraunces', 'Lora', serif;
+  --font-chat: 'DM Sans', 'Nunito', sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --scrollbar-thumb: #947655;
+  --scrollbar-thumb-hover: #c0a174;
+  --diagram-wood: #53402b;
+  --diagram-frame: #c9af89;
+  --diagram-nut: #f2e2c6;
+  --diagram-fret-line: rgba(242, 226, 198, 0.75);
+  --diagram-string: rgba(255, 248, 234, 0.85);
+  --diagram-dot: #f1d696;
+  --diagram-finger-text: #211a14;
+  --diagram-open: #9fbea0;
+  --diagram-muted: #d68f80;
+  --diagram-fret-number: #cdbb9f;
+  --fretboard-wood: #d2ae61;
+  --fretboard-grain: rgba(0, 0, 0, 0.06);
+  --fretboard-nut: #f2e2c6;
+  --fretboard-nut-stroke: #c9af89;
+  --fretboard-fret-line: #78582c;
+  --fretboard-string: #634a2a;
+  --fretboard-marker: #6b4f20;
+  --fretboard-note: #9b2e1d;
+  --fretboard-note-stroke: #fff3d1;
+  --fretboard-finger-text: #fff8ea;
+  --fretboard-open: #4ade80;
+  --fretboard-muted: #ef4444;
+  --fretboard-label: #cdbb9f;
+  --fretboard-fret-number: #f1d696;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-background: #f4f1eb;
+  --color-foreground: #302820;
+  --color-card: #fffdf8;
+  --color-card-foreground: #302820;
+  --color-primary: #65452f;
+  --color-primary-foreground: #fffdf8;
+  --color-secondary: #e9e3d9;
+  --color-secondary-foreground: #302820;
+  --color-muted: #dfd6c9;
+  --color-muted-foreground: #625344;
+  --color-accent: #765136;
+  --color-accent-foreground: #fffdf8;
+  --color-border: #97836c;
+  --color-ring: #765136;
+  --color-bot-bubble: #fffdf8;
+  --color-bot-foreground: #302820;
+  --color-bot-accent: #765136;
+  --scrollbar-thumb: #97836c;
+  --scrollbar-thumb-hover: #765136;
+  --diagram-wood: #e8d9c1;
+  --diagram-frame: #806447;
+  --diagram-nut: #4b301f;
+  --diagram-fret-line: rgba(75, 48, 31, 0.6);
+  --diagram-string: rgba(53, 41, 31, 0.8);
+  --diagram-dot: #704629;
+  --diagram-finger-text: #fff8ea;
+  --diagram-open: #4e7054;
+  --diagram-muted: #a94f40;
+  --diagram-fret-number: #625344;
+  --fretboard-wood: #e4c98e;
+  --fretboard-nut: #fff8ea;
+  --fretboard-nut-stroke: #a18a6b;
+  --fretboard-fret-line: #705539;
+  --fretboard-string: #594331;
+  --fretboard-marker: #705539;
+  --fretboard-note: #9b2e1d;
+  --fretboard-note-stroke: #fff8ea;
+  --fretboard-finger-text: #fff8ea;
+  --fretboard-open: #4ade80;
+  --fretboard-muted: #ef4444;
+  --fretboard-label: #625344;
+  --fretboard-fret-number: #765136;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.mobile-workspace,
+.desktop-workspace {
+  height: calc(100dvh - 12rem);
+  min-height: 38rem;
+}
+
+.chat-shortcuts {
+  max-height: 45%;
+}
+
+.fretboard-scroll {
+  overscroll-behavior-x: contain;
+  scrollbar-width: auto;
+}
+
+.fretboard-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+@layer base {
+  button:focus-visible,
+  summary:focus-visible,
+  .fretboard-scroll:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+}
+
+/* Hide scrollbars until hover */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
