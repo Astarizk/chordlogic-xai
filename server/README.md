@@ -1,0 +1,169 @@
+# ChordLogic-XAI back end
+
+FastAPI server behind FretBot. It reads what the learner asks for, runs the fine-tuned model (Llama-3.2-3B-Instruct,
+4-bit, with the team's Run 3 LoRA adapter), checks every answer with the symbolic guardrail (rule-based theory
+checker, Music21, the 93-chord guitar dictionary, Pydantic), falls back to a rule-built Safe Default when a check
+keeps failing, and keeps session memory as JSON Lines files.
+
+`model_code/` holds 13 files copied unchanged from the research project's `MODEL/Training Code/`: the code that
+produced the paper's results. `model_code/SHA256SUMS.txt` lists their hashes, and `tests/test_model_code.py` fails if
+one changes. Do not edit them here; change them in the research project and copy them again.
+
+## Run it
+
+Two modes:
+
+| Mode | What answers | Needs |
+|---|---|---|
+| `mock` (default) | A stand-in: valid chords of the key and the rule engine's explanation. Answers say `"model": "mock"` | Any computer with Python 3.12+ |
+| `real` | The fine-tuned model | An NVIDIA GPU (6 GB+), the adapter folder, the GPU packages |
+
+### Mock mode (front-end work, any laptop)
+
+Windows:
+
+```bash
+cd server
+py -3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+.venv/Scripts/python -m uvicorn app:app --port 8000
+```
+
+Linux or macOS: the same, with `python3 -m venv .venv` and `.venv/bin/python`.
+
+Then start the front end in another terminal (`npm run dev` in the repository root) and open
+http://localhost:3000. The Vite dev server forwards `/api` to port 8000.
+
+### Real mode (the GPU server)
+
+1. Copy the adapter folder `chordlogic_final_lora_best/` (126 MB, from the research project:
+   `MODEL/Results/retrain_2026-11-02/`) to the server. It is not in git.
+2. Install the GPU packages (Linux, NVIDIA driver 580 or newer):
+
+   ```bash
+   python3.13 -m venv .venv
+   .venv/bin/pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130
+   .venv/bin/pip install -r requirements-gpu.txt
+   ```
+
+3. Start it:
+
+   ```bash
+   CHORDLOGIC_MODEL_MODE=real CHORDLOGIC_ADAPTER_DIR=/path/to/chordlogic_final_lora_best \
+   CHORDLOGIC_ALLOWED_ORIGINS=https://your-front-end.example \
+   .venv/bin/python -m uvicorn app:app --host 0.0.0.0 --port 8000
+   ```
+
+   The first start downloads the base model (about 6.4 GB, public, no token). Loading takes about 20 seconds on a
+   T4 after that.
+
+All settings are environment variables; `.env.example` lists them with their defaults.
+
+## API
+
+### `GET /api/health`
+
+```json
+{ "ok": true, "model": "real", "model_ready": true }
+```
+
+### `POST /api/generate`
+
+The paper's main endpoint (Chapter III, "System Architecture and Deployment").
+
+Request (`schemas.GenerateRequest`; unknown fields are rejected):
+
+| Field | Type | Notes |
+|---|---|---|
+| `user_prompt` | string, 1–500 characters | required |
+| `session_id` | string (UUID 4) | leave out on the first message; send back the one the answer returns |
+| `key` | `"G major"`, `"F# minor"`, … | optional; wins over the key in the text |
+| `genre` | `pop`, `rock`, `country` | optional |
+| `difficulty` | `beginner` | optional (the only level) |
+| `task_type` | an intent name (below) | optional; skips the intent rules |
+
+Response (`schemas.GenerateResponse`, validated before it is sent):
+
+| Field | Meaning |
+|---|---|
+| `status` | `ok`, or `safe_default` when the program had to write part of the answer |
+| `intent` | `chord_lookup`, `progression_generation`, `progression_explanation`, `next_chord`, `learner_note`, `help` |
+| `key`, `genre`, `difficulty` | what the answer used |
+| `progression`, `roman_numerals` | the chords and their numerals in the key (Music21-checked) |
+| `explanation` | the checked explanation |
+| `chord_shapes` | for every chord shown: `name`, `frets` (low E → high E, -1 = not played), `base_fret`, `type`, `form`, `barres` |
+| `validation_report` | what was checked, what was rejected and why, the key's source, any model error |
+| `retry_count`, `safe_default_triggered` | the guardrail's work on this answer |
+| `memory_used` | whether session memory shaped the answer |
+| `session_id` | the conversation's id |
+| `model` | `real`, `mock`, or `none` (no model call: dictionary or fixed text) |
+| `text`, `displayChord`, `relatedChords` | what FretBot shows (the front end reads these) |
+| `timings_ms` | `total`, `model`, `memory_read`, `memory_write` (paper Table 4.8) |
+
+Errors: `400` invalid input (only the field names are returned), `429` more than 20 requests a minute from one
+session or address, `503` the model is still loading.
+
+### `GET /api/session/{session_id}` and `DELETE /api/session/{session_id}`
+
+These return or delete that session's memory records. After the user study, delete every session (Data Privacy Act
+of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
+
+## What each intent does
+
+| Intent | Example | How it is answered |
+|---|---|---|
+| `chord_lookup` | "Show me a C chord" | the guitar dictionary; no model |
+| `progression_generation` | "Give me a progression in G major" | `app_pipeline.answer_questions`, the two-step pipeline the paper's Table 4.5 measures (74.4% first-attempt compliance) |
+| `progression_explanation` | "Explain C G Am F", "Why does it sound sad?", "What does V mean in D major?" | the pipeline's explanation step: computed facts in the question, the checker, 3 tries, then the rule engine's explanation |
+| `next_chord` | "What comes after C G Am?" | the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the next-chord test); Music21 and the dictionary check the chord |
+| `learner_note` | "I know G, C and D" | saved to session memory |
+| `help` | "Hi" | a fixed help text |
+
+The intent, key, genre and chords are read with rules (`intent.py`), never by the model. When no key is named, a
+progression request uses the key the learner has been practising in (session memory) or C major, and an
+explanation reads the key from the chords.
+
+## Session memory
+
+The paper specifies this in Chapter III, "Session-based Conversational Memory"; the code is in `memory.py`.
+
+- Each conversation has a `session_id` (`uuid.uuid4()`). Its records are one file, `<session_id>.jsonl`, with the
+  paper's fields: `session_id`, `memory_id`, `timestamp_utc`, `memory_type`, `content`, `source_turns`,
+  `importance_score`, `expires_after_session`.
+- **Statements:** a learner's explicit statement ("I know G, C and D", "I like country", "I can't play barre
+  chords", "I'm a beginner") is saved as a record at once.
+- **Compression:** when the conversation passes `int(0.75 * MAX_PROMPT_TOKENS)` tokens (768 by default), the older
+  turns are summarized into `prior_progression` and `current_goal` records, and the last 4 turns stay active.
+- **Retrieval:** only that session's file is read. Records are ranked by type, keyword overlap with the new message
+  and importance. Up to 5 go into the system prompt as a "Relevant learner context" block. A preferred genre also
+  fills the genre of a next-chord question.
+- The model's weights never change. The active turns live in the server's memory only and are lost on a restart.
+
+## Tests
+
+```bash
+cd server
+.venv/Scripts/python -m pytest -q        # 45 tests, mock mode, no GPU
+```
+
+The tests cover:
+
+- the schema, and `400`/`429`/CORS behaviour;
+- every intent;
+- the Safe Default (always-failing model, and a model that raises an error);
+- session memory: the JSONL fields, same-session retrieval, no cross-session leakage, compression at 75%, deletion;
+- that `model_code/` is unchanged.
+
+Load test for Table 4.8: `locustfile.py` (instructions inside).
+
+## Known limits of version 1
+
+- **Genre:** progression generation uses the evaluated app question, which has no genre. A requested genre is
+  recorded in the answer but not given to the model (`validation_report.genre_note`).
+- **Memory block:** the "Relevant learner context" block is new to the model's prompt; the 74.4% was measured
+  without it. Table 4.6 measures memory; switch the block off with `CHORDLOGIC_MEMORY_IN_PROMPT=0`.
+- **Real mode is untested:** the mock tests do not load the model. Run the first real-mode test on the GPU host,
+  and compare its Safe Default rate with the Colab test (2.8%).
+- **One GPU answer at a time:** a lock serializes model calls. This is enough for 1–5 learners at once (the study's
+  load).
+- **Intent rules:** they cover the request types above. Other questions get the help text.

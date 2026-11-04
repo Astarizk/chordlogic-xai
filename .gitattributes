@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The paper's model code must stay byte-identical (server/model_code/SHA256SUMS.txt)
+server/model_code/* text eol=lf

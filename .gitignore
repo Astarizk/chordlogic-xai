@@ -13,3 +13,10 @@ __v0_jsx-dev-runtime.ts
 node_modules
 .next/
 .DS_Store
+# Back end (server/)
+.env
+server/.venv/
+server/data/
+__pycache__/
+.pytest_cache/
+*.safetensors

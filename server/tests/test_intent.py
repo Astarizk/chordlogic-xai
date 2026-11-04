@@ -1,0 +1,58 @@
+"""The rule-based intent reader."""
+
+import pytest
+
+from intent import find_chords, find_key, infer_key, numerals_to_chords, read_request
+
+CASES = [  # message, intent, key, chords
+    ("Show me a C chord", "chord_lookup", None, ["C"]),
+    ("How do I play Am?", "chord_lookup", None, ["Am"]),
+    ("How do I play G major?", "chord_lookup", None, ["G"]),
+    ("Give me a progression in G major", "progression_generation", "G major", []),
+    ("Suggest an easy progression in A minor", "progression_generation", "A minor", []),
+    ("A good progression in E minor please", "progression_generation", "E minor", []),
+    ("Show me a chord progression", "progression_generation", None, []),
+    ("Explain C G Am F", "progression_explanation", None, ["C", "G", "Am", "F"]),
+    ("Explain I - V - vi - IV in A major", "progression_explanation", "A major", ["A", "E", "F#m", "D"]),
+    ("What does V mean in D major?", "progression_explanation", "D major", []),
+    ("What comes after C G Am?", "next_chord", None, ["C", "G", "Am"]),
+    ("I know G, C and D", "learner_note", None, ["G", "C", "D"]),
+    ("I like country", "learner_note", None, []),
+    ("Hello!", "help", None, []),
+    ("What is the weather today?", "help", None, []),
+]
+
+
+@pytest.mark.parametrize("text,intent,key,chords", CASES)
+def test_read_request(text, intent, key, chords):
+    r = read_request(text)
+    assert (r.intent, r.key, r.chords) == (intent, key, chords)
+
+
+def test_follow_ups_use_the_last_progression():
+    last = {"key": "G major", "progression": ["G", "D", "Em", "C"]}
+    r = read_request("Explain it", last)
+    assert r.intent == "progression_explanation" and r.chords == last["progression"] and r.key == "G major"
+    r = read_request("What does Em do here?", last)
+    assert r.explanation_type == "role" and r.focus == "Em"
+    assert read_request("What comes next?", last).intent == "next_chord"
+
+
+def test_request_fields_win():
+    r = read_request("Give me a progression", key="E minor", genre="rock", task_type="progression_generation")
+    assert (r.intent, r.key, r.key_source, r.genre) == ("progression_generation", "E minor", "request", "rock")
+
+
+def test_keys_and_chords():
+    assert find_key("in the key of Bb")[0] == "Bb major"
+    assert find_key("F sharp minor")[0] == "F# minor"
+    assert find_key("in Em")[0] == "E minor"
+    assert find_chords("A good song with the E string and D/F# and Bb") == ["D/F#", "Bb"]
+    assert numerals_to_chords("ii - V - I", "C major") == ["Dm", "G", "C"]
+
+
+def test_infer_key():
+    assert infer_key(["C", "G", "Am", "F"]) == "C major"
+    assert infer_key(["Am", "F", "C", "G"]) == "A minor"
+    assert infer_key(["Em", "C", "G", "D"]) == "E minor"
+    assert infer_key(["A", "D", "E"]) == "A major"

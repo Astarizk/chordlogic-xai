@@ -12,5 +12,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: Number(process.env.PORT || 3000),
     strictPort: false,
+    // development: /api goes to the back end (server/README.md)
+    proxy: {
+      '/api': { target: process.env.CHORDLOGIC_API_URL || 'http://localhost:8000', changeOrigin: true },
+    },
   },
 })

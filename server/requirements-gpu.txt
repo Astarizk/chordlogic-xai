@@ -1,0 +1,9 @@
+# The real model on an NVIDIA GPU: the versions that produced every result in the paper.
+# Install torch first from the CUDA 13.0 index:
+#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130
+-r requirements.txt
+torch==2.14.1
+transformers==5.17.0
+peft==0.21.0
+bitsandbytes==0.50.2
+accelerate==1.15.0
