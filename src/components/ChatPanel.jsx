@@ -5,12 +5,18 @@
 //   messages — array of { id, sender: 'user'|'bot', text }
 //   onSend   — function(text) called when user sends a message
 //   isLoading — whether FretBot has a reply in progress
+//   status    — the model status (useModelStatus); a bot message's
+//               optional "source" says what produced that reply
 // ================================================================
 
 import { useState, useRef, useEffect } from 'react';
 import { CHORD_QUICK_PICKS, QUICK_SUGGESTIONS, RANDOMIZE_POOL } from '../data/suggestions';
+import { StatusDot, STATUS_TEXT } from './ModelStatusBar';
+import { sourceLabel } from '../utils/modelStatus';
 
-export default function ChatPanel({ messages, onSend, isLoading = false }) {
+const SHORT_STATUS = { fine_tuned: 'Model online', other: 'Other model', mock: 'Mock mode', offline: 'Offline', checking: 'Checking…' };
+
+export default function ChatPanel({ messages, onSend, isLoading = false, status = { kind: 'checking' } }) {
   const [input, setInput] = useState('');
   const bottomRef = useRef(null);
 
@@ -43,8 +49,8 @@ export default function ChatPanel({ messages, onSend, isLoading = false }) {
       {/* ── FretBot label (mobile only) ── */}
       <div className="shrink-0 px-5 pt-4 pb-1 lg:hidden flex items-center gap-2">
         <p className="text-sm font-semibold" style={{ fontFamily: 'var(--font-acoustic)' }}>FretBot</p>
-        <span className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_6px_2px_rgba(74,222,128,0.5)]" />
-        <span className="text-xs text-green-400">Online</span>
+        <StatusDot kind={status.kind} />
+        <span className={`text-xs ${STATUS_TEXT[status.kind] || ''}`}>{SHORT_STATUS[status.kind]}</span>
       </div>
 
       {/* ── Messages ── */}
@@ -67,6 +73,12 @@ export default function ChatPanel({ messages, onSend, isLoading = false }) {
               }>
                 {msg.sender === 'user' ? 'You' : 'FretBot'}
               </p>
+              {msg.source && (
+                <p className={`mb-2 flex items-center gap-1.5 text-xs ${STATUS_TEXT[sourceLabel(msg.source).kind] || ''}`}>
+                  <StatusDot kind={sourceLabel(msg.source).kind} />
+                  {sourceLabel(msg.source).text}
+                </p>
+              )}
               <p className="whitespace-pre-line">{msg.text}</p>
             </div>
           </div>

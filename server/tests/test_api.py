@@ -6,8 +6,19 @@ from conftest import ask
 from memory import valid_session_id
 
 
-def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True, "model": "mock", "model_ready": True}
+def test_health_says_mock_mode_is_not_the_fine_tuned_model(client):
+    h = client.get("/api/health").json()
+    assert (h["ok"], h["model"], h["model_ready"]) == (True, "mock", True)
+    assert h["fine_tuned"] is False and h["adapter_is_run3"] is False and h["adapter_sha256"] is None
+
+
+def test_adapter_hash_identifies_run3(tmp_path):
+    import settings
+    from engine import adapter_sha256
+
+    (tmp_path / "adapter_model.safetensors").write_bytes(b"not the adapter")
+    assert adapter_sha256(tmp_path) != settings.RUN3_ADAPTER_SHA256
+    assert len(settings.RUN3_ADAPTER_SHA256) == 64
 
 
 def test_first_message_gets_a_session_id(client):

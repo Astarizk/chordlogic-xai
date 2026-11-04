@@ -4,7 +4,7 @@
     .venv/Scripts/python -m uvicorn app:app --port 8000          (Windows; Linux: .venv/bin/python)
 
 Endpoints (README.md has the full contract):
-  GET    /api/health                  {"ok": true, "model": "mock"|"real", "model_ready": true}
+  GET    /api/health                  which model answers: mock or real, the adapter and whether it is Run 3's
   POST   /api/generate                the paper's main endpoint (schemas.GenerateRequest -> GenerateResponse)
   GET    /api/session/{session_id}    that session's memory records (for the learner's own view and the tests)
   DELETE /api/session/{session_id}    deletes that session's memory (after the user study: Data Privacy Act)
@@ -81,7 +81,8 @@ LIMIT = RateLimit(settings.RATE_LIMIT_PER_MINUTE)
 @app.get("/api/health", response_model=HealthResponse)
 def health():
     engine = STATE.get("engine")
-    return {"ok": engine is not None, "model": settings.MODEL_MODE, "model_ready": engine is not None}
+    return {"ok": engine is not None, "model": settings.MODEL_MODE, "model_ready": engine is not None,
+            **(engine.info if engine else {})}
 
 
 @app.post("/api/generate", response_model=GenerateResponse)

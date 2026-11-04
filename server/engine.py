@@ -19,7 +19,9 @@ count_tokens(messages) counts the tokens of a chat (the model's tokenizer, or an
 #   load_engine()  picks one of them from settings.MODEL_MODE
 # =====================================================================================================
 
+import hashlib
 import json
+import os
 import random
 import threading
 import zlib
@@ -36,8 +38,7 @@ class RealModel:
     name = "real"
 
     def __init__(self, adapter_dir):
-        import os
-
+        import torch
         from peft import PeftModel
 
         from load_model import load_base_model
@@ -48,6 +49,10 @@ class RealModel:
         if model is None:
             raise RuntimeError("No CUDA GPU: the real model needs an NVIDIA GPU (use CHORDLOGIC_MODEL_MODE=mock).")
         self.model = PeftModel.from_pretrained(model, adapter_dir).eval()
+        sha = adapter_sha256(adapter_dir)
+        self.info = {"fine_tuned": True, "base_model": config.MODEL_ID,
+                     "adapter": os.path.basename(adapter_dir.rstrip("/\\")), "adapter_sha256": sha,
+                     "adapter_is_run3": sha == settings.RUN3_ADAPTER_SHA256, "device": torch.cuda.get_device_name(0)}
         self.tokenizer = tokenizer
         self.lock = threading.Lock()
         self.prog_gen = dict(ic.generation_kwargs("json", interactive=True), max_new_tokens=ap.PROG_MAX_NEW_TOKENS,
@@ -108,6 +113,8 @@ class MockModel:
 
     def __init__(self, kind="good"):
         self.kind = kind
+        self.info = {"fine_tuned": False, "base_model": None, "adapter": None, "adapter_sha256": None,
+                     "adapter_is_run3": False, "device": "none (mock mode: no model loaded)"}
 
     def progression(self, question, prefix, context=""):
         key = tf.KEY_RE.search(question["input"]).group(1)
@@ -137,6 +144,14 @@ class MockModel:
     def count_tokens(self, messages):
         """An estimate (about 4 characters per token, plus the chat template's few tokens per message)."""
         return sum(len(m["content"]) // 4 + 5 for m in messages)
+
+
+def adapter_sha256(adapter_dir):
+    h = hashlib.sha256()
+    with open(os.path.join(adapter_dir, "adapter_model.safetensors"), "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def load_engine():

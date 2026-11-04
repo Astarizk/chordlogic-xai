@@ -60,6 +60,14 @@ class GenerateResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
+    """What the front end's status bar shows. fine_tuned = the LoRA adapter is loaded on the GPU; adapter_is_run3 =
+    its weights file is exactly Run 3's (SHA-256 match)."""
     ok: bool
     model: Literal["real", "mock"]
     model_ready: bool
+    fine_tuned: bool = False
+    base_model: str | None = None
+    adapter: str | None = None
+    adapter_sha256: str | None = None
+    adapter_is_run3: bool = False
+    device: str | None = None

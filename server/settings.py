@@ -27,6 +27,10 @@ def _env(name, default):
 MODEL_MODE = _env("CHORDLOGIC_MODEL_MODE", "mock")
 MOCK_KIND = _env("CHORDLOGIC_MOCK_KIND", "good")  # "broken" makes every model answer fail (tests the Safe Default)
 ADAPTER_DIR = _env("CHORDLOGIC_ADAPTER_DIR", "")  # the folder chordlogic_final_lora_best (Run 3)
+# SHA-256 of Run 3's adapter_model.safetensors (MODEL/Results/retrain_2026-11-02/chordlogic_final_lora_best/):
+# /api/health reports whether the loaded adapter is exactly this file.
+RUN3_ADAPTER_SHA256 = _env("CHORDLOGIC_EXPECTED_ADAPTER_SHA256",
+                           "0e82b706a1d47d606eb85ddc8242318637cc51a9c57e4290c606fba7a22a32ce")
 BASE_MODEL_ID = os.environ["CHORDLOGIC_MODEL_ID"]
 
 SESSION_DIR = Path(_env("CHORDLOGIC_SESSION_DIR", str(SERVER_DIR / "data" / "sessions")))
