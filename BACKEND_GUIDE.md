@@ -2,20 +2,22 @@
 
 ## What this project currently has
 
-This project is a frontend-only application built with:
+This project has a React front end and a Python back end:
 
 - Vite
 - React
 - JavaScript (`.js` and `.jsx`)
 - Tailwind CSS
+- `server/` — the FastAPI back end: the fine-tuned model, the Music21 guardrail and session memory (see `server/README.md`)
 
-There is currently no backend server, database, authentication system, API, or file storage connected to the app.
+There is no database or authentication system. Session memory is stored as JSON Lines files on the server.
 
 ## Where frontend code lives
 
 - `src/App.jsx` — main screen and frontend layout
 - `src/main.jsx` — React entry point
-- `src/utils/chatLogic.js` — chat behavior and response logic
+- `src/utils/chatLogic.js` — chat behavior: asks the back end and adds its chord shapes to the library
+- `src/utils/api.js` — the calls to the back end (`POST /api/generate`) and the session id
 - `src/index.css` — global styles and Tailwind styles
 - `public/` — static images and files
 - `package.json` — scripts and dependencies
@@ -116,7 +118,7 @@ Then call the helper from a React component and show a loading state while it ru
 
 ## Current status
 
-The active app does not need backend setup to run. Backend users should treat this document as the starting point for future API, database, authentication, or storage work without changing the existing UI or chat behavior.
+FretBot's replies come from the back end in `server/`. To run the app locally, start the back end first (`server/README.md`, mock mode needs no GPU), then `npm run dev`. The dev server forwards `/api` to `http://localhost:8000`. For a production build, set `VITE_API_BASE` to the back end's address (`.env.example`). The API contract, the intents, session memory and the tests are documented in `server/README.md`.
 
 ## Beginner setup: open the project locally
 

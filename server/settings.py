@@ -1,0 +1,43 @@
+"""Server settings, read from environment variables (the names and defaults are listed in .env.example).
+
+Importing this module also puts model_code/ on the import path, so the server uses exactly the files that produced
+the paper's results (copied unchanged from the project's MODEL/Training Code/, see model_code/SHA256SUMS.txt).
+"""
+
+import os
+import sys
+from pathlib import Path
+
+SERVER_DIR = Path(__file__).resolve().parent
+MODEL_CODE_DIR = SERVER_DIR / "model_code"
+if str(MODEL_CODE_DIR) not in sys.path:
+    sys.path.insert(0, str(MODEL_CODE_DIR))
+
+# The public copy of the base model (no Hugging Face token needed). model_code/config.py reads this variable when
+# it is imported, so it must be set before any model_code module is loaded.
+os.environ.setdefault("CHORDLOGIC_MODEL_ID", "unsloth/Llama-3.2-3B-Instruct")
+
+
+def _env(name, default):
+    return os.environ.get(name, default)
+
+
+# "mock" = no GPU: a stand-in writes valid chords and the rule engine's explanation (for building the front end);
+# "real" = the fine-tuned model (4-bit base + the Run 3 adapter) on an NVIDIA GPU.
+MODEL_MODE = _env("CHORDLOGIC_MODEL_MODE", "mock")
+MOCK_KIND = _env("CHORDLOGIC_MOCK_KIND", "good")  # "broken" makes every model answer fail (tests the Safe Default)
+ADAPTER_DIR = _env("CHORDLOGIC_ADAPTER_DIR", "")  # the folder chordlogic_final_lora_best (Run 3)
+BASE_MODEL_ID = os.environ["CHORDLOGIC_MODEL_ID"]
+
+SESSION_DIR = Path(_env("CHORDLOGIC_SESSION_DIR", str(SERVER_DIR / "data" / "sessions")))
+ALLOWED_ORIGINS = [o.strip() for o in _env("CHORDLOGIC_ALLOWED_ORIGINS",
+                                           "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]
+
+# Paper: SESSION_COMPRESSION_THRESHOLD = int(0.75 * MAX_PROMPT_TOKENS); the budget is the model's training length.
+MAX_PROMPT_TOKENS = int(_env("CHORDLOGIC_MAX_PROMPT_TOKENS", "1024"))
+# Paper: the retrieved memory is added to the system prompt as a "Relevant learner context" block. The app test
+# (74.4%) was run without it; set 0 to switch the block off.
+MEMORY_IN_PROMPT = _env("CHORDLOGIC_MEMORY_IN_PROMPT", "1") == "1"
+
+RATE_LIMIT_PER_MINUTE = int(_env("CHORDLOGIC_RATE_LIMIT_PER_MINUTE", "20"))  # per session and per client address
+MAX_PROMPT_CHARS = 500

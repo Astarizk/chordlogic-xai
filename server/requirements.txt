@@ -1,0 +1,5 @@
+# The API, the guardrail and session memory (enough for mock mode on any computer).
+fastapi==0.162.0
+uvicorn==0.54.0
+pydantic==2.14.2
+music21==10.5.0
