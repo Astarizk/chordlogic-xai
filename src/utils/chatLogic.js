@@ -7,11 +7,13 @@
 //   the fine-tuned model, the Music21 guardrail and session memory.
 //   Start it with the steps in server/README.md.
 //
-// generateResponse() returns what App.jsx reads:
+// generateResponse() returns what App.jsx reads (source = what produced
+// the reply: the back end's model, status and intent):
 //   {
 //     text: string,           // bot response text
 //     displayChord: string,   // chord key e.g. 'C', 'Am' (or null)
-//     relatedChords: string[] // array of related chord keys
+//     relatedChords: string[], // array of related chord keys
+//     source: { model, status, intent }
 //   }
 // Chords the back end names that are not in CHORD_LIBRARY yet are
 // added from its chord_shapes, so the fretboard can draw them.
@@ -64,5 +66,6 @@ export async function generateResponse(message, chordLibrary) {
     text: data.text,
     displayChord: data.displayChord,
     relatedChords: (data.relatedChords || []).filter(k => chordLibrary[k]),
+    source: { model: data.model, status: data.status, intent: data.intent },
   };
 }

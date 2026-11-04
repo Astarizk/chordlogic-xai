@@ -63,9 +63,25 @@ All settings are environment variables; `.env.example` lists them with their def
 
 ### `GET /api/health`
 
+This shows which model is answering. The front end's status bar reads it every 15 seconds.
+
 ```json
-{ "ok": true, "model": "real", "model_ready": true }
+{ "ok": true, "model": "real", "model_ready": true, "fine_tuned": true,
+  "base_model": "unsloth/Llama-3.2-3B-Instruct", "adapter": "chordlogic_final_lora_best",
+  "adapter_sha256": "0e82b706a1d47d606eb85ddc8242318637cc51a9c57e4290c606fba7a22a32ce",
+  "adapter_is_run3": true, "device": "Tesla T4" }
 ```
+
+`adapter_is_run3` is true only when the loaded `adapter_model.safetensors` has the SHA-256 of Run 3's file (in the
+research project: `MODEL/Results/retrain_2026-11-02/chordlogic_final_lora_best/`). In mock mode `fine_tuned` is
+false and the adapter fields are null.
+
+The status bar has three states:
+- green "Fine-tuned model online": real mode with the Run 3 adapter;
+- amber "Mock mode" or "the adapter is NOT Run 3";
+- red "Back end offline".
+
+Each FretBot reply also says what produced it: the fine-tuned model, a Safe Default, mock, or the chord dictionary.
 
 ### `POST /api/generate`
 

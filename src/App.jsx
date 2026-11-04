@@ -4,19 +4,23 @@
 // Mobile:  tab switcher — "Fretboard Visualizer" | "FretBot"
 // Desktop: side-by-side split panels (no tabs needed)
 //
-// To connect a real backend:
-//   Edit src/utils/chatLogic.js — instructions are in that file.
+// The back end: src/utils/chatLogic.js and src/utils/api.js.
+// The status bar under the header shows whether the fine-tuned model
+// is answering (src/utils/modelStatus.js).
 // ================================================================
 
 import { useLayoutEffect, useState } from 'react';
 import Fretboard from './components/Fretboard';
 import ChordDiagram from './components/ChordDiagram';
 import ChatPanel from './components/ChatPanel';
+import ModelStatusBar, { StatusDot } from './components/ModelStatusBar';
 import { CHORD_LIBRARY } from './data/chords';
 import { FRETBOT_MESSAGES } from './data/suggestions';
 import { generateResponse, getRelatedChords } from './utils/chatLogic';
+import { useModelStatus } from './utils/modelStatus';
 
 export default function App() {
+  const status = useModelStatus();
   // Mobile tab: 'fretboard' | 'chat'
   const [mobileTab, setMobileTab] = useState('fretboard');
   const [theme, setTheme] = useState('dark');
@@ -44,7 +48,7 @@ export default function App() {
     try {
       await new Promise((resolve) => setTimeout(resolve, 380));
       const response = await generateResponse(text, CHORD_LIBRARY);
-      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text };
+      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source };
       setMessages((prev) => [...prev, botMsg]);
 
       if (response.displayChord && CHORD_LIBRARY[response.displayChord]) {
@@ -64,6 +68,7 @@ export default function App() {
       ]);
     } finally {
       setPendingReplies((count) => count - 1);
+      status.refresh();
     }
   };
 
@@ -129,7 +134,7 @@ export default function App() {
 
   // ── Chat panel content ───────────────────────────────────────
   const ChatPanelWrapper = () => (
-    <ChatPanel messages={messages} onSend={handleSend} isLoading={pendingReplies > 0} />
+    <ChatPanel messages={messages} onSend={handleSend} isLoading={pendingReplies > 0} status={status} />
   );
 
   return (
@@ -182,6 +187,9 @@ export default function App() {
         </div>
       </header>
 
+      {/* ── Model status (online / offline) ── */}
+      <ModelStatusBar status={status} />
+
       <div className="mx-auto w-full max-w-7xl lg:max-w-none px-4 sm:px-6 pt-5 pb-4 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -223,7 +231,7 @@ export default function App() {
         >
           <span className="inline-flex items-center gap-1.5">
             FretBot
-            <span className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_6px_2px_rgba(74,222,128,0.5)]" />
+            <StatusDot kind={status.kind} />
           </span>
           {mobileTab === 'chat' && (
             <span className="absolute bottom-0 left-4 right-4 h-0.5 bg-accent rounded-full" />
@@ -262,7 +270,7 @@ export default function App() {
               <h2 className="text-sm font-semibold text-foreground" style={{ fontFamily: 'var(--font-acoustic)' }}>
                 FretBot
               </h2>
-              <span className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_6px_2px_rgba(74,222,128,0.5)]" />
+              <StatusDot kind={status.kind} />
             </div>
             <p className="font-chat text-xs text-muted-foreground mt-1">Ask a question or use the shortcuts below</p>
           </div>

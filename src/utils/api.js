@@ -38,6 +38,19 @@ async function post(userPrompt, sessionId) {
   });
 }
 
+// GET /api/health — which model is answering (see modelStatus.js)
+export async function getHealth() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`${API_BASE}/api/health`, { signal: controller.signal, cache: 'no-store' });
+    if (!response.ok) throw new Error(`health ${response.status}`);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // POST /api/generate — returns the back end's answer (server/README.md lists every field)
 export async function generate(userPrompt) {
   const sessionId = readSessionId();
