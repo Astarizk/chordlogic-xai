@@ -118,7 +118,7 @@ Then call the helper from a React component and show a loading state while it ru
 
 ## Current status
 
-FretBot's replies come from the back end in `server/`. To run the app locally, start the back end first (`server/README.md`, mock mode needs no GPU), then `npm run dev`. The dev server forwards `/api` to `http://localhost:8000`. For a production build, set `VITE_API_BASE` to the back end's address (`.env.example`). The API contract, the intents, session memory and the tests are documented in `server/README.md`.
+FretBot's replies come from the back end in `server/`, which runs the team's final fine-tuned model (Run 3) on an NVIDIA GPU. To run the app with the model, follow `HOW_TO_RUN.md`. For front-end work without a GPU, start the back end in mock mode (`server/README.md`), then `npm run dev`. The dev server forwards `/api` to `http://localhost:8000`. For a production build, set `VITE_API_BASE` to the back end's address (`.env.example`). The API contract, the intents, session memory and the tests are documented in `server/README.md`.
 
 ## Beginner setup: open the project locally
 
