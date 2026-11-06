@@ -89,5 +89,6 @@ export function sourceLabel(source) {
     }
     return { text: 'Fine-tuned model · checked by the guardrail', kind: 'fine_tuned' };
   }
+  if (source.intent === 'concept') return { text: 'Beginner guide (rules) — no model needed', kind: 'checking' };
   return { text: 'Chord dictionary / fixed text — no model needed', kind: 'checking' };
 }

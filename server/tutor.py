@@ -7,7 +7,11 @@
                            checker (rule engine + Music21), up to 3 tries, then the rule engine's explanation
   next_chord               the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the
                            next-chord test); Music21 + the dictionary check the chord; else a rule-built chord
+  concept                  friendly.concept_answer: rule-written plain answers ("What is an A minor?"), no model
   learner_note / help      fixed texts (the statement itself goes to session memory)
+The chat text of every answer is put together by friendly.compose: an acknowledgement of what the learner said, any
+concept answers, the progression, a plain one-line summary from the computed facts, the model's checked explanation,
+and a next step.
 Every model call gets the session's "Relevant learner context" block in its system prompt (settings.MEMORY_IN_PROMPT).
 A model error (for example out of GPU memory) never reaches the learner: the answer falls back to the Safe Default
 and the validation report names the error.
@@ -20,6 +24,7 @@ import time
 import settings  # noqa: F401  (puts model_code/ on the import path first)
 
 import app_pipeline as ap
+import friendly
 import guitar_chords as gc
 import music21_guard as m21g
 import theory_facts as tf
@@ -170,7 +175,8 @@ def do_generation(req, model, memory_records, **_):
     prog, nums = answer["progression"], answer["roman_numerals"]
     text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{answer['explanation']}{note}"
     return {"status": answer["status"], "key": key, "progression": prog, "roman_numerals": nums,
-            "explanation": answer["explanation"], "text": text, "retry_count": answer["retry_count"], "report": report}
+            "explanation": answer["explanation"], "text": text, "note": note, "retry_count": answer["retry_count"],
+            "report": report}
 
 
 def explain(model, key, prog, instruction):
@@ -224,7 +230,17 @@ def do_explanation(req, model, **_):
     report["question_type"] = kind
     nums = m21g.roman_numerals(prog, key)
     return {"status": status, "key": key, "progression": prog, "roman_numerals": nums, "explanation": text,
-            "text": f"{numerals_text(prog, nums)} in {key}.\n\n{text}{note}", "retry_count": retries, "report": report}
+            "text": f"{numerals_text(prog, nums)} in {key}.\n\n{text}{note}", "note": note, "retry_count": retries,
+            "report": report}
+
+
+def do_concept(req, **_):
+    """A plain answer written by the rules (friendly.concept_answer): no model, correct by construction."""
+    text = friendly.concept_answer(req)
+    prog = [req.subject] if req.subject else []
+    return {"status": "ok", "key": req.key, "progression": prog, "roman_numerals": [], "explanation": text,
+            "text": text, "related": related_chords(req.subject) if req.subject else [],
+            "report": {"source": "beginner guide (rules)", "concepts": req.concepts, "subject": req.subject}}
 
 
 def do_next_chord(req, model, memory_records, memory, **_):
@@ -286,8 +302,8 @@ def do_help(req, **_):
 
 
 HANDLERS = {"chord_lookup": do_lookup, "progression_generation": do_generation,
-            "progression_explanation": do_explanation, "next_chord": do_next_chord, "learner_note": do_note,
-            "help": do_help}
+            "progression_explanation": do_explanation, "next_chord": do_next_chord, "concept": do_concept,
+            "learner_note": do_note, "help": do_help}
 
 
 def answer(body, engine, memory):
@@ -327,9 +343,11 @@ def answer(body, engine, memory):
     display = out.get("display") or (prog[0] if prog else None)
     related = out.get("related") if "related" in out else list(dict.fromkeys(c for c in prog if c != display))
 
+    text = friendly.compose(intent, out, req, saved, body.user_prompt, memory.state(sid))
     t = time.perf_counter()
-    memory.add_turn(sid, "assistant", out["text"],
-                    answer={"key": out.get("key"), "progression": prog} if out.get("key") and prog else None)
+    progression_answer = intent in ("progression_generation", "progression_explanation", "next_chord")
+    memory.add_turn(sid, "assistant", text,
+                    answer={"key": out.get("key"), "progression": prog} if progression_answer and prog else None)
     memory.compress_if_needed(sid)
     write_ms += (time.perf_counter() - t) * 1000
     log.info("generate intent=%s status=%s model_calls=%d ms=%.0f", intent, out["status"], model.calls,
@@ -339,7 +357,7 @@ def answer(body, engine, memory):
             "explanation": out["explanation"], "chord_shapes": shapes_of(prog + (related or [])),
             "validation_report": report, "retry_count": out.get("retry_count", 0),
             "safe_default_triggered": out["status"] == "safe_default", "memory_used": memory_used,
-            "session_id": sid, "model": engine.name if model.calls else "none", "text": out["text"],
+            "session_id": sid, "model": engine.name if model.calls else "none", "text": text,
             "displayChord": display, "relatedChords": related or [],
             "timings_ms": {"total": round((time.perf_counter() - t0) * 1000, 1), "model": round(model_ms, 1),
                            "memory_read": round(read_ms, 2), "memory_write": round(write_ms, 2)}}
