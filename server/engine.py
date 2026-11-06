@@ -1,4 +1,5 @@
-"""The model behind the API: the fine-tuned model on an NVIDIA GPU ("real"), or a stand-in without a GPU ("mock").
+"""The model behind the API: the fine-tuned model ("real": 4-bit on an NVIDIA GPU, or unquantized on the CPU when
+there is none), or a stand-in without a model ("mock").
 
 Both answer one question at a time with the same three calls:
   progression(question, prefix, context)  the chord list the model writes after the program's JSON prefix
@@ -15,7 +16,9 @@ count_tokens(messages) counts the tokens of a chat (the model's tokenizer, or an
 # =====================================================================================================
 # PLAIN-ENGLISH GUIDE
 # -----------------------------------------------------------------------------------------------------
-#   RealModel   loads the 4-bit base model and the Run 3 adapter once; one GPU answer at a time (a lock)
+#   RealModel   loads the base model and the Run 3 adapter once; one answer at a time (a lock).
+#               NVIDIA GPU: 4-bit, as in the paper. No NVIDIA GPU (or CHORDLOGIC_DEVICE=cpu): unquantized on the
+#               CPU (bfloat16 by default, about 7 GB of memory), slower.
 #   MockModel   no model: writes a valid chord list of the key and the rule engine's explanation, so the
 #               front end can be built and tested on any laptop. Answers say model="mock".
 #   load_engine()  picks one of them from settings.MODEL_MODE
@@ -52,18 +55,37 @@ class RealModel:
         import torch
         from peft import PeftModel
 
-        from load_model import load_base_model
+        from load_model import load_base_model, load_tokenizer
+        from quantization_setup import cuda_available
 
         if not os.path.isfile(os.path.join(adapter_dir or "", "adapter_config.json")):
             raise RuntimeError(f"CHORDLOGIC_ADAPTER_DIR has no adapter_config.json: {adapter_dir!r}")
-        model, tokenizer = load_base_model()
-        if model is None:
-            raise RuntimeError("No CUDA GPU: the real model needs an NVIDIA GPU (use CHORDLOGIC_MODEL_MODE=mock).")
+        if settings.DEVICE not in ("auto", "cuda", "cpu"):
+            raise RuntimeError(f"CHORDLOGIC_DEVICE must be 'auto', 'cuda' or 'cpu', not {settings.DEVICE!r}")
+        use_gpu = settings.DEVICE != "cpu" and cuda_available()
+        if settings.DEVICE == "cuda" and not use_gpu:
+            raise RuntimeError("CHORDLOGIC_DEVICE=cuda, but there is no CUDA GPU (NVIDIA driver and the CUDA build of "
+                               "torch are needed). Use CHORDLOGIC_DEVICE=auto or cpu.")
+        if use_gpu:
+            # The setup of every result in the paper: the base in 4-bit NF4 on an NVIDIA GPU.
+            model, tokenizer = load_base_model()
+            device = torch.cuda.get_device_name(0)
+        else:
+            # CPU mode (no NVIDIA GPU, e.g. an AMD laptop): 4-bit NF4 needs CUDA, so the base is loaded unquantized.
+            # The adapter is the same file, but the answers can differ slightly from the 4-bit setup of the paper,
+            # and a reply takes about a minute or more.
+            if settings.CPU_DTYPE not in ("bfloat16", "float32"):
+                raise RuntimeError(f"CHORDLOGIC_CPU_DTYPE must be 'bfloat16' or 'float32', not {settings.CPU_DTYPE!r}")
+            from transformers import AutoModelForCausalLM
+
+            tokenizer = load_tokenizer()
+            model = AutoModelForCausalLM.from_pretrained(config.MODEL_ID, dtype=getattr(torch, settings.CPU_DTYPE))
+            device = f"CPU ({settings.CPU_DTYPE}, not 4-bit; slower than a GPU)"
         self.model = PeftModel.from_pretrained(model, adapter_dir).eval()
         sha = adapter_sha256(adapter_dir)
         self.info = {"fine_tuned": True, "base_model": config.MODEL_ID,
                      "adapter": os.path.basename(adapter_dir.rstrip("/\\")), "adapter_sha256": sha,
-                     "adapter_is_run3": sha == settings.RUN3_ADAPTER_SHA256, "device": torch.cuda.get_device_name(0)}
+                     "adapter_is_run3": sha == settings.RUN3_ADAPTER_SHA256, "device": device}
         self.tokenizer = tokenizer
         self.lock = threading.Lock()
         self.prog_gen = dict(ic.generation_kwargs("json", interactive=True), max_new_tokens=ap.PROG_MAX_NEW_TOKENS,
