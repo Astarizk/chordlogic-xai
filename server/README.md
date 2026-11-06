@@ -16,7 +16,7 @@ Two modes:
 | Mode | What answers | Needs |
 |---|---|---|
 | `mock` (default) | A stand-in: valid chords of the key and the rule engine's explanation. Answers say `"model": "mock"` | Any computer with Python 3.12+ |
-| `real` | The fine-tuned model | An NVIDIA GPU (6 GB+), the adapter folder, the GPU packages |
+| `real` | The fine-tuned model (final: Run 3, 4-bit) | An NVIDIA GPU (4 GB+; tested on a GTX 1650), the adapter folder, the GPU packages |
 
 ### Mock mode (front-end work, any laptop)
 
@@ -35,6 +35,9 @@ Then start the front end in another terminal (`npm run dev` in the repository ro
 http://localhost:3000. The Vite dev server forwards `/api` to port 8000.
 
 ### Real mode (the GPU server)
+
+On a Windows laptop with an NVIDIA GPU (the demo laptop), follow `../HOW_TO_RUN.md`: it uses the launcher
+`start_real_model.cmd`. On a Linux host:
 
 1. Copy the adapter folder `chordlogic_final_lora_best/` (126 MB, from the research project:
    `MODEL/Results/retrain_2026-11-02/`) to the server. It is not in git.
@@ -69,7 +72,7 @@ This shows which model is answering. The front end's status bar reads it every 1
 { "ok": true, "model": "real", "model_ready": true, "fine_tuned": true,
   "base_model": "unsloth/Llama-3.2-3B-Instruct", "adapter": "chordlogic_final_lora_best",
   "adapter_sha256": "0e82b706a1d47d606eb85ddc8242318637cc51a9c57e4290c606fba7a22a32ce",
-  "adapter_is_run3": true, "device": "Tesla T4" }
+  "adapter_is_run3": true, "device": "NVIDIA GeForce GTX 1650" }
 ```
 
 `adapter_is_run3` is true only when the loaded `adapter_model.safetensors` has the SHA-256 of Run 3's file (in the
@@ -172,7 +175,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 53 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 49 tests, mock mode, no GPU
 ```
 
 The tests cover:
@@ -191,8 +194,11 @@ Load test for Table 4.8: `locustfile.py` (instructions inside).
   recorded in the answer but not given to the model (`validation_report.genre_note`).
 - **Memory block:** the "Relevant learner context" block is new to the model's prompt; the 74.4% was measured
   without it. Table 4.6 measures memory; switch the block off with `CHORDLOGIC_MEMORY_IN_PROMPT=0`.
-- **Real mode is untested:** the mock tests do not load the model. Run the first real-mode test on the GPU host,
-  and compare its Safe Default rate with the Colab test (2.8%).
+- **Real mode:** tested on a GTX 1650 (2026-11-06 and 11-07): the Run 3 adapter confirmed; a progression in 40–58 s,
+  an explanation in 28 s, a next chord in 6 s. The mock tests do not load the model. On the host, compare the Safe
+  Default rate with the Colab test (2.8%).
+- **Teacher prompt:** FretBot's replies in words use `engine.TEACHER_PROMPT` with "{" banned. The paper's 74.4% and
+  97.6% were measured with the training prompt; re-measure before reporting the app as it is now.
 - **One GPU answer at a time:** a lock serializes model calls. This is enough for 1–5 learners at once (the study's
   load).
 - **Intent rules:** they cover the request types above. Other questions get the help text.
