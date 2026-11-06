@@ -3,7 +3,9 @@
 Both answer one question at a time with the same three calls:
   progression(question, prefix, context)  the chord list the model writes after the program's JSON prefix
                                           (app_pipeline.progression_prefix); only the text after the prefix
-  explanation(question, context)          the plain-text explanation of a progression whose facts are in the question
+  explanation(question, context, system, plain_text)
+                                          the plain-text explanation of a progression whose facts are in the question;
+                                          system = TEACHER_PROMPT for FretBot's replies, plain_text = no "{" allowed
   next_chord(question, context)           the chord the model writes after the next-chord JSON prefix
 context is the "Relevant learner context" block from session memory ("" = none); it is added to the system prompt.
 With no context the real model goes through next_chord_eval.generate_answers, the function behind the paper's tests.
@@ -32,6 +34,15 @@ import app_pipeline as ap
 import config
 import inference_config as ic
 import theory_facts as tf
+
+# FretBot's personality (added 2026-11-06): the system prompt of every reply the model writes in words. The JSON
+# steps (the chord list, the next chord) keep the training system prompt (config.SYSTEM_PROMPT), which the app test
+# of Table 4.5 used. The model's claims are still checked against the facts in the question.
+TEACHER_PROMPT = (
+    "You are FretBot, a friendly and patient guitar teacher for complete beginners. Talk to the learner directly and "
+    "warmly, like a good teacher in a one-on-one lesson. First respond to what they said or asked. Use short sentences "
+    "and everyday words, and explain any music word the first time you use it. Use only the chords and facts given in "
+    "the question. End with one encouraging tip or a next step.")
 
 
 class RealModel:
@@ -62,7 +73,7 @@ class RealModel:
         # the next-chord test's settings (next_chord_eval.model_answerer, prefill "fields"): greedy, chord only
         self.next_gen = dict(ic.generation_kwargs("json", interactive=False), max_new_tokens=FIELD_MAX_NEW_TOKENS)
 
-    def _generate(self, question, gen, prefix="", context=""):
+    def _generate(self, question, gen, prefix="", context="", system=None):
         import torch
 
         from dataset_prep import record_to_messages
@@ -70,11 +81,12 @@ class RealModel:
         from next_chord_eval import generate_answers
 
         with self.lock:
-            if not context:
+            if not context and system is None:
                 return generate_answers(self.model, self.tokenizer, [question], gen, 1, [prefix],
                                         finish=lambda p, g: g)[0]
             messages = record_to_messages(question)[:-1]
-            messages[0] = {"role": "system", "content": f"{config.SYSTEM_PROMPT}\n\n{context}"}
+            base = config.SYSTEM_PROMPT if system is None else system
+            messages[0] = {"role": "system", "content": f"{base}\n\n{context}" if context else base}
             if prefix:
                 ids = prompt_ids(messages, self.tokenizer, prefix)
             else:
@@ -89,8 +101,15 @@ class RealModel:
     def progression(self, question, prefix, context=""):
         return self._generate(question, self.prog_gen, prefix, context)
 
-    def explanation(self, question, context=""):
-        return self._generate(question, self.expl_gen, "", context)
+    def explanation(self, question, context="", system=None, plain_text=False):
+        """plain_text: the model may not write a "{" (with the teacher prompt it otherwise wraps its answer in JSON)."""
+        gen = self.expl_gen
+        if plain_text:
+            if not hasattr(self, "_no_brace"):
+                vocab = len(self.tokenizer)
+                self._no_brace = [[i] for i in range(vocab) if "{" in self.tokenizer.decode([i])]
+            gen = dict(gen, bad_words_ids=self._no_brace)
+        return self._generate(question, gen, "", context, system)
 
     def next_chord(self, question, context=""):
         from inference_prefill import close_field_answer, next_chord_field_prefix
@@ -125,12 +144,14 @@ class MockModel:
         prog = [chords[0]] + rng.sample(chords[1:], 3)
         return " " + json.dumps(prog) + ', "explanation": "..."}'
 
-    def explanation(self, question, context=""):
+    def explanation(self, question, context="", system=None, plain_text=False):
         key = tf.KEY_RE.search(question["input"]).group(1)
         prog = tf.extract_progression_chords(question["input"])
+        self.last_system = system
         if self.kind == "broken":
-            return f"In {key}, {prog[0]} is the dominant and builds tension. Cmaj9 adds color."
-        return ap.fallback_explanation(key, prog)
+            return f"In {key}, {(prog or ['C'])[0]} is the dominant and builds tension. Cmaj9 adds color."
+        opener = "Great question! " if system else ""
+        return opener + ap.fallback_explanation(key, prog or tf.key_chord_names(key, tf.KEY_CHORDS)[:1])
 
     def next_chord(self, question, context=""):
         fields = {k.strip(): v.strip() for k, v in (p.split(":", 1) for p in question["input"].split(";") if ":" in p)}

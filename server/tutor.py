@@ -1,17 +1,15 @@
 """One answer of POST /api/generate: read the request, run the part it needs, check the result, build the response.
 
-  chord_lookup             the guitar chord dictionary (no model)
-  progression_generation   app_pipeline.answer_questions: the evaluated two-step pipeline (model chords -> guardrail ->
-                           model explanation with facts -> checker -> Safe Default), one question
-  progression_explanation  the pipeline's explanation step for the learner's progression: facts in the question, the
-                           checker (rule engine + Music21), up to 3 tries, then the rule engine's explanation
-  next_chord               the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the
-                           next-chord test); Music21 + the dictionary check the chord; else a rule-built chord
-  concept                  friendly.concept_answer: rule-written plain answers ("What is an A minor?"), no model
-  learner_note / help      fixed texts (the statement itself goes to session memory)
-The chat text of every answer is put together by friendly.compose: an acknowledgement of what the learner said, any
-concept answers, the progression, a plain one-line summary from the computed facts, the model's checked explanation,
-and a next step.
+The model writes every answer (2026-11-06). Its words come from FretBot's teacher prompt (engine.TEACHER_PROMPT), in
+reply to the learner's own message, with the computed facts of the chords (or of the key) in the question; the
+checker (rule engine + Music21) reads every claim, 3 tries, then the rule engine's explanation as the last resort.
+  progression_generation   app_pipeline.answer_questions: the evaluated two-step pipeline; the chord-list step keeps
+                           the training prompt, the explanation step is the teacher's
+  progression_explanation  the teacher explains the learner's progression
+  next_chord               the Stage 1 next-chord question (JSON up to the chord, greedy, as in the next-chord test);
+                           Music21 + the dictionary check the chord; then the teacher explains it
+  chord_lookup / concept   the teacher answers about one chord ("Show me C", "What is an A minor?") or a music word
+  learner_note / help      the teacher replies (a statement about the learner is also saved to session memory)
 Every model call gets the session's "Relevant learner context" block in its system prompt (settings.MEMORY_IN_PROMPT).
 A model error (for example out of GPU memory) never reaches the learner: the answer falls back to the Safe Default
 and the validation report names the error.
@@ -24,27 +22,16 @@ import time
 import settings  # noqa: F401  (puts model_code/ on the import path first)
 
 import app_pipeline as ap
-import friendly
 import guitar_chords as gc
 import music21_guard as m21g
 import theory_facts as tf
+from engine import TEACHER_PROMPT
 from intent import find_key, infer_key, numerals_to_chords, read_request
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
 
-HELP_TEXT = ("I can show a chord on the fretboard, suggest a beginner progression in a key and explain it, explain a "
-             "progression you give me, or suggest the next chord. Try:\n"
-             "• \"Show me a C chord\"\n• \"Give me a progression in G major\"\n• \"Explain C G Am F\"\n"
-             "• \"What comes after C G Am?\"\nGood first chords: Em, Am, C, G and D.")
 GENERATION_INSTRUCTION = "Give me a beginner chord progression in {key} and explain it."  # a training wording
-EXPLANATION_INSTRUCTIONS = {  # one training wording per question type (MF-SKILLS Stage 2 data)
-    "function": ap.EXPLAIN_INSTRUCTION,
-    "steps": "Explain this progression step by step.",
-    "why": "Why does this progression sound the way it does?",
-    "role": "What is the role of {focus} in this progression?",
-    "numeral": "What does the Roman numeral {numeral} stand for in {key}?",
-}
 NEXT_INSTRUCTION = "Predict the next chord in this beginner {genre} chord progression for acoustic guitar."
 CHECKS = ["json schema (Pydantic)", "chord parse (Music21)", "allowed guitar chord dictionary",
           "beginner diatonic profile (Music21)", "Roman numerals (Music21)", "rule-engine checker (theory_facts)"]
@@ -66,13 +53,6 @@ def shape_entry(chord):
     barres = ([{"fret": s["base_fret"], "fromString": on[0], "toString": on[-1], "finger": 1}]
               if s["type"] == "barre" and len(on) > 1 else [])
     return {"name": chord_name(chord), **s, "barres": barres}
-
-
-def chord_notes(chord):
-    root, q, bass = tf.CHORD_PARTS_RE.match(chord).groups()
-    spell = tf.FLAT_SPELLING if "b" in root else tf.SHARP_SPELLING
-    notes = [spell[(tf.PITCH_CLASS[root] + i) % 12] for i in tf.INTERVALS[q or ""]]
-    return [root] + notes[1:] + ([bass] if bass and bass not in notes else [])
 
 
 def related_chords(chord):
@@ -112,12 +92,12 @@ class Guarded:
         self.engine, self.context, self.error = engine, context, None
         self.calls = 0
 
-    def _call(self, fn, *args):
+    def _call(self, fn, *args, **kwargs):
         if self.error:
             return ""
         self.calls += 1
         try:
-            return fn(*args, self.context)
+            return fn(*args, self.context, **kwargs)
         except Exception as e:  # noqa: BLE001  (an OOM or any model failure must not reach the learner)
             self.error = type(e).__name__
             log.exception("model call failed")
@@ -126,8 +106,9 @@ class Guarded:
     def progression(self, question, prefix):
         return self._call(self.engine.progression, question, prefix)
 
-    def explanation(self, question):
-        return self._call(self.engine.explanation, question)
+    def explanation(self, question, system=None):
+        # the teacher's answers are plain text: with the teacher prompt the model otherwise wraps them in JSON
+        return self._call(self.engine.explanation, question, system=system, plain_text=system is not None)
 
     def next_chord(self, question):
         return self._call(self.engine.next_chord, question)
@@ -135,20 +116,28 @@ class Guarded:
 
 # ---- the intents -------------------------------------------------------------------------------------------
 
-def do_lookup(req, **_):
+def chord_key(chord):
+    """The key a single chord is home in: C -> C major, Am -> A minor, G7 -> G major."""
+    root, q, _ = tf.CHORD_PARTS_RE.match(chord).groups()
+    return f"{root} {'minor' if q in ('m', 'm7') else 'major'}"
+
+
+def answer_in_words(req, model, user_text, key, chords=None, extra=""):
+    """The model's teacher answer to the learner's own message, with the facts of `chords` (or of the key) in the
+    question, checked like every explanation. Returns the handler result without the progression fields."""
+    instruction = user_text + (f"\n\n{extra}" if extra else "")
+    text, report, retries, status = explain(model, key, chords, instruction)
+    return {"status": status, "key": key, "explanation": text, "text": text, "retry_count": retries,
+            "report": report}
+
+
+def do_lookup(req, model, user_text, **_):
     chord = req.chords[0]
-    s = gc.shape(chord)
-    where = ("an open chord in first position" if s["type"] == "open"
-             else f"a barre chord ({s['form']}) with the barre at fret {s['base_fret']}")
-    strings = " ".join("x" if f < 0 else str(f) for f in s["frets"])
-    text = (f"Here is {chord} ({chord_name(chord)}), {where}. Its notes are {', '.join(chord_notes(chord))}.\n"
-            f"Strings from low E to high E: {strings}  (x = do not play, 0 = open string).")
-    return {"status": "ok", "progression": [chord], "roman_numerals": [], "explanation": text, "text": text,
-            "related": related_chords(chord), "report": {"source": "chord dictionary",
-                                                         "checks": ["allowed guitar chord dictionary"]}}
+    out = answer_in_words(req, model, user_text, chord_key(chord), [chord])
+    return dict(out, progression=[chord], roman_numerals=[], related=related_chords(chord), key=None)
 
 
-def do_generation(req, model, memory_records, **_):
+def do_generation(req, model, memory_records, user_text, **_):
     key, note = req.key, ""
     if not key:
         for r in memory_records:  # the key the learner has been practising in (session memory)
@@ -164,7 +153,8 @@ def do_generation(req, model, memory_records, **_):
         return [model.progression(q, p) for q, p in zip(questions, prefixes)]
 
     def write_explanations(questions, attempt):
-        return [model.explanation(q) for q in questions]
+        # the teacher answers the learner's own message; the checker still reads the question's facts
+        return [model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT) for q in questions]
 
     res = ap.answer_questions([item], write_progressions, write_explanations)[0]
     answer = json.loads(res["answer"])
@@ -180,12 +170,14 @@ def do_generation(req, model, memory_records, **_):
 
 
 def explain(model, key, prog, instruction):
-    """The pipeline's explanation step for one progression. Returns (explanation, report, retries, status)."""
-    question = {"instruction": instruction, "input": tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}"),
-                "output": ""}
+    """The pipeline's explanation step, written by the model as FretBot's teacher (TEACHER_PROMPT), for the chords
+    `prog` (or, with no chords, the key's own chords as facts). Returns (explanation, report, retries, status)."""
+    facts_of = f"key: {key}; progression: {' - '.join(prog)}" if prog else f"key: {key}; difficulty: beginner"
+    question = {"instruction": instruction, "input": tf.add_facts(facts_of), "output": ""}
+    prog = prog or ap.fallback_progression(key)
     rejected, text = [], None
     for _ in range(ap.MAX_TRIES):
-        candidate = model.explanation(question)
+        candidate = model.explanation(question, system=TEACHER_PROMPT)
         errors = ap.explanation_problems(candidate, question["input"], key)
         bad = not candidate.strip() or candidate.lstrip().startswith("{")
         if errors or bad:
@@ -203,30 +195,22 @@ def explain(model, key, prog, instruction):
     return text, report, max(0, len(rejected) + (source == "model") - 1), ("ok" if source == "model" else "safe_default")
 
 
-def do_explanation(req, model, **_):
+def do_explanation(req, model, user_text, **_):
     prog = req.chords[:MAX_EXPLAIN_CHORDS]
     key, note = req.key, ""
-    kind, extra = req.explanation_type, {}
+    kind = req.explanation_type
     if kind == "numeral":
         chord = (numerals_to_chords(req.numeral, key) or [None])[0]
-        if not chord:
-            text = (f"{req.numeral} is outside the numerals I explain in {key}. "
-                    f"Try I, ii, iii, IV, V or vi (major keys) or i, III, iv, v, VI or VII (minor keys).")
-            return {"status": "ok", "intent": "help", "progression": [], "roman_numerals": [], "explanation": text,
-                    "text": text, "report": {"source": "fixed text"}}
         if len(prog) < 2:
             prog = ap.fallback_progression(key)
-        if chord not in prog:
+        if chord and chord not in prog:
             prog = prog + [chord]
-        extra = {"numeral": req.numeral, "key": key}
     if not key:
         key, req.key_source = infer_key(prog), "inferred"
         note = f"\n\n(You did not name a key, so I read these chords in {key}.)"
     if kind == "role" and req.focus not in prog:
         kind = "function"
-    instruction = EXPLANATION_INSTRUCTIONS[kind].format(focus=req.focus, **extra) if kind != "numeral" else \
-        EXPLANATION_INSTRUCTIONS["numeral"].format(**extra)
-    text, report, retries, status = explain(model, key, prog, instruction)
+    text, report, retries, status = explain(model, key, prog, user_text)
     report["question_type"] = kind
     nums = m21g.roman_numerals(prog, key)
     return {"status": status, "key": key, "progression": prog, "roman_numerals": nums, "explanation": text,
@@ -234,16 +218,17 @@ def do_explanation(req, model, **_):
             "report": report}
 
 
-def do_concept(req, **_):
-    """A plain answer written by the rules (friendly.concept_answer): no model, correct by construction."""
-    text = friendly.concept_answer(req)
-    prog = [req.subject] if req.subject else []
-    return {"status": "ok", "key": req.key, "progression": prog, "roman_numerals": [], "explanation": text,
-            "text": text, "related": related_chords(req.subject) if req.subject else [],
-            "report": {"source": "beginner guide (rules)", "concepts": req.concepts, "subject": req.subject}}
+def do_concept(req, model, user_text, **_):
+    """"What is an A minor?", "What does home mean?": the model answers, with the chord's (or the key's) facts."""
+    if req.subject:
+        key = req.subject_key or chord_key(req.subject)
+        out = answer_in_words(req, model, user_text, key, [req.subject])
+        return dict(out, progression=[req.subject], roman_numerals=[], related=related_chords(req.subject))
+    out = answer_in_words(req, model, user_text, req.key or "C major")
+    return dict(out, progression=[], roman_numerals=[], related=[])
 
 
-def do_next_chord(req, model, memory_records, memory, **_):
+def do_next_chord(req, model, memory_records, memory, user_text, **_):
     so_far = req.chords[-8:]
     key, note = req.key, ""
     if not key:
@@ -269,36 +254,46 @@ def do_next_chord(req, model, memory_records, memory, **_):
         chords = tf.key_chord_names(key, tf.KEY_CHORDS)
         dominant = next(c for c in chords if tf.chord_numeral(c, key, seventh=False) in ("V", "v"))
         pred = dominant if so_far[-1] == chords[0] else chords[0]
-    num, _, job, group, _ = tf.role(pred, key)
-    job = tf.strip_outside(job) if group == "outside" else job
-    text = f"After {' – '.join(so_far)}, a good next chord is {pred}. In {key}, {pred} is {num}: {job}.{note}"
     prog = so_far + [pred]
+    # the model also explains the chord it chose, as FretBot's teacher, with the facts of the whole progression
+    text, expl_report, retries, expl_status = explain(
+        model, key, prog, f"{user_text}\n\nThe next chord is {pred}. Explain why it fits after {' - '.join(so_far)}.")
     report = {"next_chord": {"source": source, "rejected": [why] if why else [], "genre": genre,
                              "genre_from_memory": used_memory},
               "checks": ["chord parse (Music21)", "allowed guitar chord dictionary",
-                         "beginner diatonic profile (Music21)"], "explanation_source": "rule engine"}
-    return {"status": status, "key": key, "genre": genre, "progression": prog,
-            "roman_numerals": m21g.roman_numerals(prog, key), "explanation": text, "text": text,
-            "display": pred, "related": list(dict.fromkeys(c for c in so_far if c != pred)),
-            "report": report, "memory_filled": used_memory}
+                         "beginner diatonic profile (Music21)"], **expl_report}
+    return {"status": status if expl_status == "ok" else expl_status, "key": key, "genre": genre,
+            "progression": prog, "roman_numerals": m21g.roman_numerals(prog, key), "explanation": text,
+            "text": text, "note": note, "display": pred, "retry_count": retries,
+            "related": list(dict.fromkeys(c for c in so_far if c != pred)), "report": report,
+            "memory_filled": used_memory}
 
 
-def do_note(req, saved, **_):
-    if saved:
-        text = "Got it. I will remember this for our session: " + " ".join(r["content"] for r in saved)
-    else:
-        text = "Thanks! Ask me for a chord, a progression in a key, or an explanation of chords you play."
-    return {"status": "ok", "progression": [], "roman_numerals": [], "explanation": text, "text": text,
-            "report": {"source": "session memory"}}
+def do_note(req, model, user_text, **_):
+    """The learner said something about themselves (already saved to memory): the model answers as the teacher."""
+    out = answer_in_words(req, model, user_text, req.key or "C major")
+    return dict(out, progression=[], roman_numerals=[], related=[])
 
 
-def do_help(req, **_):
-    text = HELP_TEXT
+def do_help(req, model, user_text, **_):
+    extra = ""
     if req.unsupported:
-        text = (f"{', '.join(dict.fromkeys(req.unsupported))} is outside the beginner chords I check (major, minor, "
-                f"7, m7, maj7 and a few slash chords).\n\n" + HELP_TEXT)
-    return {"status": "ok", "progression": [], "roman_numerals": [], "explanation": text, "text": text,
-            "report": {"source": "fixed text"}}
+        extra = (f"{', '.join(dict.fromkeys(req.unsupported))} is not one of the beginner chords in the facts; "
+                 f"suggest an easier chord from the facts instead.")
+    out = answer_in_words(req, model, user_text, req.key or "C major", extra=extra)
+    return dict(out, progression=[], roman_numerals=[], related=[])
+
+
+def compose_text(intent, out):
+    """The chat text: the chords (for a progression answer), then the model's checked answer."""
+    prog, nums, note = out.get("progression") or [], out.get("roman_numerals") or [], out.get("note", "")
+    if intent in ("progression_generation", "progression_explanation", "next_chord") and prog:
+        head = f"Chords: {numerals_text(prog, nums)}"
+        if (out.get("report") or {}).get("progression", {}).get("source") == "fallback":
+            head += ("\n(The model's own chord ideas did not pass the music-theory checks, so these are a common "
+                     "progression in this key.)")
+        return f"{head}\n\n{out['explanation']}{note}"
+    return out["explanation"] + note
 
 
 HANDLERS = {"chord_lookup": do_lookup, "progression_generation": do_generation,
@@ -330,7 +325,8 @@ def answer(body, engine, memory):
         req.intent = "chord_lookup" if req.chords else "help"
     model = Guarded(engine, context)
     t = time.perf_counter()
-    out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved)
+    out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved,
+                               user_text=body.user_prompt)
     model_ms = (time.perf_counter() - t) * 1000
 
     intent = out.get("intent", req.intent)
@@ -343,7 +339,7 @@ def answer(body, engine, memory):
     display = out.get("display") or (prog[0] if prog else None)
     related = out.get("related") if "related" in out else list(dict.fromkeys(c for c in prog if c != display))
 
-    text = friendly.compose(intent, out, req, saved, body.user_prompt, memory.state(sid))
+    text = compose_text(intent, out)
     t = time.perf_counter()
     progression_answer = intent in ("progression_generation", "progression_explanation", "next_chord")
     memory.add_turn(sid, "assistant", text,
