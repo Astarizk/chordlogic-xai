@@ -84,11 +84,7 @@ export function sourceLabel(source) {
     if (source.status === 'safe_default') {
       return { text: 'Safe Default — the model\'s answer failed the checks; the rule engine wrote part of it', kind: 'other' };
     }
-    if (source.intent === 'next_chord') {
-      return { text: 'Fine-tuned model (the chord) · rule engine (the text) · checked', kind: 'fine_tuned' };
-    }
     return { text: 'Fine-tuned model · checked by the guardrail', kind: 'fine_tuned' };
   }
-  if (source.intent === 'concept') return { text: 'Beginner guide (rules) — no model needed', kind: 'checking' };
   return { text: 'Chord dictionary / fixed text — no model needed', kind: 'checking' };
 }

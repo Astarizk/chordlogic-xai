@@ -43,5 +43,6 @@ MAX_PROMPT_TOKENS = int(_env("CHORDLOGIC_MAX_PROMPT_TOKENS", "1024"))
 # (74.4%) was run without it; set 0 to switch the block off.
 MEMORY_IN_PROMPT = _env("CHORDLOGIC_MEMORY_IN_PROMPT", "1") == "1"
 
+DEBUG = _env("CHORDLOGIC_DEBUG", "0") == "1"  # enables POST /api/debug/raw (local prompt tuning only)
 RATE_LIMIT_PER_MINUTE = int(_env("CHORDLOGIC_RATE_LIMIT_PER_MINUTE", "20"))  # per session and per client address
 MAX_PROMPT_CHARS = 500

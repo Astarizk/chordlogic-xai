@@ -97,6 +97,19 @@ def generate(body: GenerateRequest, request: Request):
     return tutor.answer(body, STATE["engine"], STATE["memory"])
 
 
+if settings.DEBUG:
+    @app.post("/api/debug/raw")
+    def debug_raw(body: dict):
+        """Debug only (CHORDLOGIC_DEBUG=1, never on a public host): the model's raw explanation for a question, with
+        an optional system prompt and answer prefix. Used to tune FretBot's teacher prompt."""
+        engine = STATE["engine"]
+        question = {"instruction": body["instruction"], "input": body["input"], "output": ""}
+        if body.get("prefix") and hasattr(engine, "_generate"):
+            text = engine._generate(question, engine.expl_gen, body["prefix"], "", body.get("system"))
+            return {"text": body["prefix"] + text}
+        return {"text": engine.explanation(question, "", body.get("system"), plain_text=bool(body.get("plain_text")))}
+
+
 @app.get("/api/session/{session_id}")
 def session_memory(session_id: str):
     if not valid_session_id(session_id):
