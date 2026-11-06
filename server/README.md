@@ -103,7 +103,7 @@ Response (`schemas.GenerateResponse`, validated before it is sent):
 | Field | Meaning |
 |---|---|
 | `status` | `ok`, or `safe_default` when the program had to write part of the answer |
-| `intent` | `chord_lookup`, `progression_generation`, `progression_explanation`, `next_chord`, `learner_note`, `help` |
+| `intent` | `chord_lookup`, `progression_generation`, `progression_explanation`, `next_chord`, `concept`, `learner_note`, `help` |
 | `key`, `genre`, `difficulty` | what the answer used |
 | `progression`, `roman_numerals` | the chords and their numerals in the key (Music21-checked) |
 | `explanation` | the checked explanation |
@@ -132,10 +132,23 @@ of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
 | `progression_generation` | "Give me a progression in G major" | `app_pipeline.answer_questions`, the two-step pipeline the paper's Table 4.5 measures (74.4% first-attempt compliance) |
 | `progression_explanation` | "Explain C G Am F", "Why does it sound sad?", "What does V mean in D major?" | the pipeline's explanation step: computed facts in the question, the checker, 3 tries, then the rule engine's explanation |
 | `next_chord` | "What comes after C G Am?" | the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the next-chord test); Music21 and the dictionary check the chord |
+| `concept` | "What is an A minor?", "What does home mean?" | `friendly.py`: plain answers from fixed beginner texts and the computed facts; no model |
 | `learner_note` | "I know G, C and D" | saved to session memory |
 | `help` | "Hi" | a fixed help text |
 
-The intent, key, genre and chords are read with rules (`intent.py`), never by the model. When no key is named, a
+The intent, key, genre and chords are read with rules (`intent.py`), never by the model.
+
+**Beginner-friendly replies** (`friendly.py`). The chat text of every answer is put together by the program:
+- a short reply to what the learner said ("Got it, you're new to this, so I'll keep it simple.");
+- plain answers to any what-is question in the message;
+- for numeral and role questions, a direct one-line answer;
+- the progression, a one-line summary built from the computed chord jobs ("In short: Am is home, F and G add color
+  and E7 pulls you back to Am."), and a Roman-numeral note the first time numerals appear in a session;
+- the model's checked explanation, unchanged, under "More detail";
+- a suggested next step.
+
+Everything the program writes is built from fixed texts and the theory facts, so it is correct by construction; the
+model's part and its checks are the ones the paper measures. When no key is named, a
 progression request uses the key the learner has been practising in (session memory) or C major, and an
 explanation reads the key from the chords.
 
@@ -159,7 +172,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 45 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 53 tests, mock mode, no GPU
 ```
 
 The tests cover:
