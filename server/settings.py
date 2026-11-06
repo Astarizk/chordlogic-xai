@@ -23,10 +23,15 @@ def _env(name, default):
 
 
 # "mock" = no GPU: a stand-in writes valid chords and the rule engine's explanation (for building the front end);
-# "real" = the fine-tuned model (4-bit base + the Run 3 adapter) on an NVIDIA GPU.
+# "real" = the fine-tuned model (the base + the Run 3 adapter): 4-bit on an NVIDIA GPU, or on the CPU (see DEVICE).
 MODEL_MODE = _env("CHORDLOGIC_MODEL_MODE", "mock")
 MOCK_KIND = _env("CHORDLOGIC_MOCK_KIND", "good")  # "broken" makes every model answer fail (tests the Safe Default)
 ADAPTER_DIR = _env("CHORDLOGIC_ADAPTER_DIR", "")  # the folder chordlogic_final_lora_best (Run 3)
+# Where the real model runs: "auto" = an NVIDIA GPU if there is one (4-bit, the paper's setup), otherwise the CPU;
+# "cuda" = the GPU only; "cpu" = the CPU (computers without an NVIDIA GPU, such as AMD laptops; slower).
+DEVICE = _env("CHORDLOGIC_DEVICE", "auto")
+# The base model's number format on the CPU: "bfloat16" (about 7 GB of memory) or "float32" (about 13 GB).
+CPU_DTYPE = _env("CHORDLOGIC_CPU_DTYPE", "bfloat16")
 # SHA-256 of Run 3's adapter_model.safetensors (MODEL/Results/retrain_2026-11-02/chordlogic_final_lora_best/):
 # /api/health reports whether the loaded adapter is exactly this file.
 RUN3_ADAPTER_SHA256 = _env("CHORDLOGIC_EXPECTED_ADAPTER_SHA256",
