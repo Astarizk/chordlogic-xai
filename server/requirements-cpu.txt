@@ -1,9 +1,0 @@
-# The real model on a computer WITHOUT an NVIDIA GPU (CPU mode, for example an AMD laptop; slower).
-# Install torch first from the CPU index:
-#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
-# The same versions as requirements-gpu.txt, without bitsandbytes (4-bit needs CUDA).
--r requirements.txt
-torch==2.14.1
-transformers==5.17.0
-peft==0.21.0
-accelerate==1.15.0
