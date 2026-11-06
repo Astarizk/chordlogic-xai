@@ -7,6 +7,7 @@ Intents (version 1):
   progression_generation   "Give me a progression in G major"              -> the evaluated two-step pipeline
   progression_explanation  "Explain C G Am F", "Why does it sound sad?"    -> the explanation step, facts + checker
   next_chord               "What comes after C G Am?"                      -> the Stage 1 next-chord question
+  concept                  "What is an A minor?", "What does home mean?"   -> friendly.py's rule-written answers
   learner_note             "I know G, C and D", "I like country"           -> saved to session memory, no model
   help                     greetings and anything else                     -> a fixed help text
 """
@@ -28,7 +29,8 @@ import settings  # noqa: F401  (puts model_code/ on the import path first)
 import guitar_chords as gc
 import theory_facts as tf
 
-INTENTS = ("chord_lookup", "progression_generation", "progression_explanation", "next_chord", "learner_note", "help")
+INTENTS = ("chord_lookup", "progression_generation", "progression_explanation", "next_chord", "concept", "learner_note",
+           "help")
 GENRES = ("pop", "rock", "country")
 EXPLANATION_TYPES = ("function", "steps", "why", "role", "numeral")
 
@@ -59,6 +61,29 @@ _LOOKUP_RE = re.compile(r"\b(?:show|how (?:do|to|can|would|should) (?:i |you )?p
 _STATEMENT_RE = re.compile(r"\bI(?:'m| am| know| can play| already play| have learned| learned| like| love| prefer|"
                            r" enjoy| mostly play| can't| cannot| can not| don't| want| would like| need)\b")
 _THIS_RE = re.compile(r"\b(?:it|this|that|these|those|them)\b", re.I)
+# concept questions ("What is a chord?", "What does 'relative to home' mean?"): answered by friendly.py's rule texts
+CONCEPTS = (  # (id, pattern); the order is the order of the answers
+    ("home", r"relative to home|place relative|home chord|\bhome\b|\btonic\b|comes? to rest|\bresol(?:ve|ution)"),
+    ("tension", r"\btension\b|\bdominant\b|lean forward|wants? to (?:go|resolve)|\bpulls?\b"),
+    ("away", r"subdominant|moves? away|away from home|pre-?dominant"),
+    ("color", r"\bcolou?r\b|submediant|relative (?:minor|major)|subtonic|\bmediant\b"),
+    ("outside", r"borrowed|outside (?:of )?the key|chromatic"),
+    ("numerals", r"roman numerals?|\bnumerals?\b|the (?:numbers|letters) (?:in|after)|\(i\b|\(I\b"),
+    ("progression", r"what(?:'s|s| is| are)(?: a| the)? (?:chord )?progressions?\b|progressions? mean"),
+    ("key", r"what(?:'s|s| is| does)(?: a| the)? key\b|what key means|\bkeys? mean"),
+    ("major_minor", r"(?:minor|major) chords?\b(?! progression)|difference between (?:a )?(?:major|minor)"),
+    ("chord", r"what(?:'s|s| is| are)(?: a)? chords?\b(?! progression)"),
+    ("barre", r"\bbarre|\bbar chords?"),
+    ("open", r"\bopen (?:chord|shape|string)s?"),
+    ("seventh", r"\bseventh|\b7th\b|\b7 chords?"),
+    ("scale", r"\bscales?\b"),
+)
+_CONCEPT_RES = [(cid, re.compile(rx, re.I)) for cid, rx in CONCEPTS]
+_ASK_RE = re.compile(r"\b(?:what|whats|explain|meaning|means?|define|definition|tell me about|don'?t (?:know|understand|"
+                     r"get)|do not (?:know|understand|get)|confus\w*|simpl\w*|why)\b|\?", re.I)
+_GENERATE_RE = re.compile(r"\b(?:give me|suggest|recommend|generate|create|make me|write|compose)\b", re.I)
+_SUBJECT_RE = re.compile(r"\b[Ww]hat(?:'s|s| is| are| does)\s+(?:an?\s+|the\s+)?"  # "A minor" before the chord "A"
+                         rf"(?:([A-G])(#|b|-sharp| sharp|-flat| flat)?\s?(major|minor)\b|({tf.CHORD})(?![A-Za-z0-9#/]))")
 _STEPS_RE = re.compile(r"step[- ]by[- ]step|\bsteps?\b|one step|walk me through", re.I)
 _WHY_RE = re.compile(r"\bwhy\b|\bsounds?\b|\bfeel\w*|\bmood\b", re.I)
 
@@ -75,6 +100,9 @@ class Request:
     explanation_type: str = "function"
     unsupported: list[str] = field(default_factory=list)
     uses_last: bool = False             # "explain it": the progression of the previous answer
+    concepts: list[str] = field(default_factory=list)  # CONCEPTS ids the message asks about
+    subject: str | None = None          # "What is an A minor?" -> "Am" (the chord asked about)
+    subject_key: str | None = None      # ... and "A minor" when it was named like a key
 
 
 def normalize(text):
@@ -89,15 +117,46 @@ def _key_name(root, acc, mode):
     return name if f"{root.upper()}{acc}" in tf.PITCH_CLASS else None
 
 
+def find_keys(text):
+    """Every key the text names, in order: [(key name, (start, end) of the words)]. "A minor" named twice is two
+    entries, so none of its letters is later read as the chord A."""
+    hits = [(_key_name(m.group(1), m.group(2), m.group(3)), m.span()) for m in _KEY_WORD_RE.finditer(text)]
+    taken = [s for _, s in hits]
+    for m in _KEY_SHORT_RE.finditer(text):
+        if not any(a < m.end() and m.start() < b for a, b in taken):
+            hits.append((_key_name(m.group(1)[0], m.group(1)[1:], "minor" if m.group(2) else "major"), m.span()))
+    return sorted([h for h in hits if h[0]], key=lambda h: h[1][0])
+
+
 def find_key(text):
-    """(key name, (start, end) of the words that named it), or (None, None)."""
-    m = _KEY_WORD_RE.search(text)
-    if m:
-        return _key_name(m.group(1), m.group(2), m.group(3)), m.span()
-    m = _KEY_SHORT_RE.search(text)
-    if m:
-        return _key_name(m.group(1)[0], m.group(1)[1:], "minor" if m.group(2) else "major"), m.span()
-    return None, None
+    """(key name, (start, end) of the words that named it) of the first key in the text, or (None, None)."""
+    keys = find_keys(text)
+    return keys[0] if keys else (None, None)
+
+
+def without_keys(text, keys):
+    """The text with every key phrase blanked out (same length, so positions stay valid)."""
+    for _, (a, b) in keys:
+        text = text[:a] + " " * (b - a) + text[b:]
+    return text
+
+
+def find_concepts(text):
+    return [cid for cid, rx in _CONCEPT_RES if rx.search(text)]
+
+
+def find_subject(text):
+    """("Am", "A minor") for "What is an A minor?", ("C", None) for "What is a C chord?", else (None, None)."""
+    m = _SUBJECT_RE.search(text)
+    if not m:
+        return None, None
+    if m.group(4):
+        return (m.group(4), None) if gc.shape(m.group(4)) else (None, None)
+    key = _key_name(m.group(1), m.group(2), m.group(3))
+    if not key:
+        return None, None
+    chord = tf.key_chord_names(key, tf.KEY_CHORDS)[0]
+    return (chord, key) if gc.shape(chord) else (None, None)
 
 
 def find_genre(text):
@@ -112,7 +171,7 @@ def find_chords(text):
     for m in tf.CHORD_RE.finditer(text):
         name, before, after = m.group(0), text[:m.start()], text[m.end():]
         if name == "A" and re.search(r"(?:^|[.!?]\s+)$", before) and re.match(r"\s+[a-z]", after) \
-                and not re.match(r"\s+(?:chord|major|minor)\b", after):
+                and not re.match(r"\s+chord\b", after):
             continue
         if re.match(r"\s+strings?\b", after):
             continue
@@ -153,10 +212,13 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
     t = normalize(text)
-    found_key, span = find_key(t)
-    chord_text = t[:span[0]] + " " + t[span[1]:] if span else t
+    keys = find_keys(t)
+    found_key = keys[0][0] if keys else None
+    chord_text = without_keys(t, keys)
     chords = find_chords(chord_text)
     req = Request(intent="help", genre=genre or find_genre(t), unsupported=_UNSUPPORTED_RE.findall(t))
+    req.concepts = find_concepts(t)
+    req.subject, req.subject_key = find_subject(t)
     if key:
         req.key, req.key_source = key, "request"
     elif found_key:
@@ -188,6 +250,11 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.intent = "next_chord"
     elif numeral and req.key and len(chords) < 2:
         req.intent, req.numeral, req.explanation_type = "progression_explanation", numeral, "numeral"
+    elif (req.concepts or req.subject) and _ASK_RE.search(t) and len(chords) < 2 and not _GENERATE_RE.search(t) \
+            and not (has_last and req.subject in last["progression"] and not req.subject_key):  # "What does Em do here?"
+        req.intent = "concept"  # "What is an A minor?", "What does 'relative to home' mean?"
+        if req.subject_key and req.key_source == "text":
+            req.key = req.subject_key
     elif len(chords) >= 2:
         req.intent = "progression_explanation"
     elif len(chords) == 1:
