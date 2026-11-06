@@ -1,7 +1,6 @@
 @echo off
 rem ChordLogic-XAI back end with the fine-tuned model (real mode). Double-click it, or run it in a terminal.
-rem   NVIDIA GPU: the model runs in 4-bit on the GPU (the paper's setup).
-rem   No NVIDIA GPU (for example an AMD laptop): the model runs on the CPU; slower, about 7 GB of memory.
+rem It needs an NVIDIA GPU: the model runs in 4-bit on the GPU, the setup of the paper's results.
 rem The first start downloads the base model (about 6.4 GB, public, no token). See HOW_TO_RUN.md.
 setlocal
 
@@ -12,8 +11,6 @@ rem The Python of the virtual environment made in HOW_TO_RUN.md step 3
 if not defined CHORDLOGIC_PYTHON set "CHORDLOGIC_PYTHON=%~dp0.venv\Scripts\python.exe"
 rem Optional: put the 6.4 GB base-model download on another drive (remove "rem" and change the path)
 rem set "HF_HOME=D:\hf"
-rem Optional: force the CPU even when there is an NVIDIA GPU (auto, cuda or cpu)
-rem set "CHORDLOGIC_DEVICE=cpu"
 rem -----------------------------------------------------------------------------------------------------------------
 
 set "CHORDLOGIC_MODEL_MODE=real"
