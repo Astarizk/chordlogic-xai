@@ -519,6 +519,9 @@ def key_sentence(concept, key):
             return f"In {key}, the dominant is {numerals['V']}, and it pulls back to {home}."
         return (f"In {key}, the dominant is {numerals['v']}. Many songs play it as {numerals['V']} instead, which pulls "
                 f"back to {home} more strongly.")
+    if concept == "cadence":
+        five = numerals["V"]
+        return f"In {key}, a common cadence goes from {five} (V) to {home} ({'I' if major else 'i'})."
     if concept == "relative":
         if major:
             return f"In {key}, the relative minor is {numerals['vi']}, a softer and sadder partner of {home}."

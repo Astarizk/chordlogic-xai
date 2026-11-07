@@ -596,7 +596,7 @@ def test_a_term_that_does_not_change_with_the_key_says_so(counted, first):
 def test_every_key_specific_answer_is_right_in_every_key(key):
     from glossary import GLOSSARY
 
-    named = {"home", "subdominant", "dominant", "relative", "numerals", "key", "scale"}
+    named = {"home", "subdominant", "dominant", "relative", "numerals", "key", "scale", "cadence"}
     for concept in GLOSSARY:
         sentence = tutor.key_sentence(concept, key)
         assert (sentence is not None) == (concept in named), concept
@@ -864,3 +864,16 @@ def test_near_words_that_are_not_about_guitar_stay_out_of_scope(counted, message
 def test_every_button_of_a_misspelled_message_gets_a_real_answer(client, message):
     for question in ask(client, message)["suggestions"]:
         assert ask(client, question)["text"] != tutor.NOT_SURE_TEXT
+
+
+# ---- cadence
+
+def test_cadence_has_a_glossary_answer_with_no_model(counted):
+    d = ask(counted, "what is a cadence")
+    assert d["intent"] == "concept" and d["validation_report"]["concept"] == ["cadence"] and d["model"] == "none"
+    assert "in C major, G goes to C" in d["text"]
+
+
+@pytest.mark.parametrize("key,expected", [("A major", "goes from E (V) to A (I)"), ("E minor", "goes from B (V) to Em (i)")])
+def test_cadence_follows_a_new_key(counted, key, expected):
+    assert expected in after(counted, "what is a cadence", f"how about {key}")["text"]
