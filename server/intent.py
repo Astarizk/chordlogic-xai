@@ -8,9 +8,12 @@ Intents:
                            "Give me a progression with D and E"            -> the model must use those chords
   progression_explanation  "Explain C G Am F", "Why does it sound sad?"    -> the explanation step, facts + checker
   next_chord               "What comes after C G Am?"                      -> the Stage 1 next-chord question
-  concept                  "What is an A minor?", "What does home mean?"   -> the model, with the facts, and the checker
-  learner_note             "I know G, C and D", "I like country"           -> saved to session memory; the model replies
-  help                     greetings and guitar messages with no task      -> a fixed welcome text, no model
+  concept                  "What does home mean?", "What does it do?"      -> the model, with the glossary definition as
+                                                                              its facts, then the checks
+                           "What is a G chord?"                            -> the dictionary and Music21, no model
+  learner_note             "I know G, C and D", "I like country"           -> saved to session memory; a fixed reply
+  help                     greetings, "how do I start?", an unknown term,  -> a fixed reply, no model
+                           guitar messages with no task
   out_of_scope             "Who won the game?", "Make me a sandwich"       -> a fixed scope reply, no model
 """
 
@@ -58,12 +61,34 @@ _HELP_RE = re.compile(r"^\s*(?:hi|hello|hey|hola|kumusta|good (?:morning|afterno
 _MUSIC_RE = re.compile(r"\b(?:guitars?|acoustic|chords?|progressions?|frets?|fretboard|barres?|strum\w*|picking|capo|"
                        r"tun(?:e|es|ing)|scales?|keys?|music\w*|theory|songs?|riffs?|notes?|melod\w+|harmon\w*|rhythm|"
                        r"beats?|tempo|tabs?|tablature|strings?|finger\w*|numerals?|major|minor|tonic|dominant|"
-                       r"subdominant|cadence|sounds?|mood|beginners?|new to this|starting out|just started)\b", re.I)
+                       r"subdominant|cadence|sounds?|mood|beginners?|new to this|starting out|just started|"
+                       r"(?:guitar|hold a|use a) pick|plectrum|practi[cs]e|capos?|arpeggios?|octaves?|intervals?|triads?|"
+                       r"pentatonic|diminished|augmented|suspended|modes?|modulation|tritone|syncopation|fingerstyle|"
+                       r"hammer-?ons?|pull-?offs?|vibrato|palm mut\w+|time signature|metronome|timbre|dissonan\w+|"
+                       r"consonan\w+|transpos\w+|voicings?|inversions?)\b", re.I)
+_MORE_RE = re.compile(r"\b(?:tell me more|what else|go on|more please)\b", re.I)
+_WHAT_TERM_RE = re.compile(r"^\s*(?:what(?:'s|s| is| are)|define|what does)\s+(?:an?\s+|the\s+)?"
+                           r"([A-Za-z][A-Za-z' -]{1,30}?)(?:\s+mean)?\s*[?.!]*\s*$", re.I)
+_NOT_A_TERM_RE = re.compile(r"\b(?:best|good|better|right|easiest|your|my|this|that|it)\b", re.I)
+# ---- messages that need a direct reply of their own
+_QUESTION_CLAUSE_RE = re.compile(r"(?:^|[,.;!?]\s*)(?:how|what|why|which|where|when|can you|could you)\b|"
+                                 r"\basked? (?:what|how|why)\b", re.I)
+_START_RE = re.compile(r"\b(?:start|begin|get started|starting)\b.*\b(?:learn\w*|guitar|playing)\b|"
+                       r"\bhow (?:do|can|should) i (?:learn|start|begin)\b|\bwhere (?:do|should) i (?:start|begin)\b",
+                       re.I)
+_CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*|\bwhat do you mean\b|\bi'?m lost\b|"
+                          r"\bexplain (?:that|it) again\b", re.I)
+_GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
+                ("easy", r"open|easy|easiest|simple|simplest|beginner|first"))
+_GROUP_RES = [(name, re.compile(rf"\b(?:{rx})\b[\w ]{{0,20}}\bchords\b", re.I)) for name, rx in _GROUP_WORDS]
+_LIST_ASK_RE = re.compile(r"\b(?:examples?|list|all|some|show|display|give me|how do i play|easiest|simplest)\b", re.I)
+_EASY_ASK_RE = re.compile(r"\b(?:which|what) chords?\b.*\b(?:easy|easiest|first|start|beginners?)\b", re.I)
 _FILLER_WORDS = frozenset(
     "a about again am an and are at be can could do does explain fretbot for good hello help hey hi hola how i im in is it "
     "kumusta me more morning afternoon evening much my next of on please po simple simpler simply so tell thank thanks "
     "that the there these this those to u what whats when why with you your comes come after means mean feel feels sad "
-    "happy bright make lot give show play something anything one suggest recommend".split())
+    "happy bright make lot give show play something anything one suggest recommend important work works used use "
+    "matter called go else".split())
 _CONCEPT_ASK_RE = re.compile(r"\b(?:means?|meaning|define|definition|relative to|understand)\b", re.I)
 # ---- progression requests: a word for a progression, or a verb that makes one and something to make
 _PROGRESSION_ASK_RE = re.compile(r"\b(?:progressions?|chords? (?:for|to|in)|chord (?:changes|sequence|pattern)|"
@@ -88,20 +113,25 @@ _STATEMENT_RE = re.compile(r"\bI(?:'m| am| know| can play| already play| have le
                            r" enjoy| mostly play| can't| cannot| can not| don't| want| would like| need)\b")
 _THIS_RE = re.compile(r"\b(?:it|this|that|these|those|them)\b", re.I)
 # concept questions ("What is a chord?", "What does 'relative to home' mean?"): answered by friendly.py's rule texts
-CONCEPTS = (  # (id, pattern); the order is the order of the answers
-    ("home", r"relative to home|place relative|home chord|\bhome\b|\btonic\b|comes? to rest|\bresol(?:ve|ution)"),
-    ("tension", r"\btension\b|\bdominant\b|lean forward|wants? to (?:go|resolve)|\bpulls?\b"),
-    ("away", r"subdominant|moves? away|away from home|pre-?dominant"),
-    ("color", r"\bcolou?r\b|submediant|relative (?:minor|major)|subtonic|\bmediant\b"),
-    ("outside", r"borrowed|outside (?:of )?the key|chromatic"),
-    ("numerals", r"roman numerals?|\bnumerals?\b|the (?:numbers|letters) (?:in|after)|\(i\b|\(I\b"),
-    ("progression", r"what(?:'s|s| is| are)(?: a| the)? (?:chord )?progressions?\b|progressions? mean"),
-    ("key", r"what(?:'s|s| is| does)(?: a| the)? key\b|what key means|\bkeys? mean"),
-    ("major_minor", r"(?:minor|major) chords?\b(?! progression)|difference between (?:a )?(?:major|minor)"),
-    ("chord", r"what(?:'s|s| is| are)(?: a)? chords?\b(?! progression)"),
+CONCEPTS = (  # (id, pattern); ids are glossary.GLOSSARY's; the most specific terms come first
+    ("capo", r"\bcapos?\b"),
+    ("slash", r"\bslash chords?\b|\bbass notes?\b"),
     ("barre", r"\bbarre|\bbar chords?"),
     ("open", r"\bopen (?:chord|shape|string)s?"),
     ("seventh", r"\bseventh|\b7th\b|\b7 chords?"),
+    ("relative", r"\brelative (?:minor|major)\b|\bsubmediant\b"),
+    ("subdominant", r"\bsubdominant\b|moves? away|away from home|pre-?dominant"),
+    ("dominant", r"\bdominant\b"),
+    ("home", r"relative to home|place relative|home chord|\bhome\b|\btonic\b|comes? to rest|\bresol(?:ve|ution)"),
+    ("tension", r"\btension\b|lean forward|wants? to (?:go|resolve)|\bpulls?\b"),
+    ("color", r"\bcolou?r\b|subtonic|\bmediant\b"),
+    ("outside", r"borrowed|outside (?:of )?the key|chromatic"),
+    ("numerals", r"roman numerals?|\bnumerals?\b|the (?:numbers|letters) (?:in|after)|\(i\b|\(I\b"),
+    ("progression", r"what(?:'s|s| is| are)(?: a| the)? (?:chord )?progressions?\b|progressions? mean|meaning of (?:a |the )?"
+                    r"(?:chord )?progression"),
+    ("key", r"what(?:'s|s| is| does)(?: a| the)? key\b|what key means|\bkeys? mean|meaning of (?:a |the )?key\b"),
+    ("major_minor", r"(?:minor|major) chords?\b(?! progression)|difference between (?:a )?(?:major|minor)"),
+    ("chord", r"what(?:'s|s| is| are)(?: a)? chords?\b(?! progression)|what does chord mean|meaning of (?:a |the )?chord\b"),
     ("scale", r"\bscales?\b"),
 )
 _CONCEPT_RES = [(cid, re.compile(rx, re.I)) for cid, rx in CONCEPTS]
@@ -130,6 +160,10 @@ class Request:
     subject: str | None = None          # "What is an A minor?" -> "Am" (the chord asked about)
     subject_key: str | None = None      # ... and "A minor" when it was named like a key
     must_include: list[str] = field(default_factory=list)  # "a progression with D and E": chords the answer must use
+    chord_group: str | None = None      # "examples of barre chords": which list of chords to show
+    topic: str | None = None            # a help message with its own reply: "start", "confused" or "unknown_term"
+    term: str | None = None             # the word FretBot does not know ("What is a tritone?")
+    follow_up: bool = False             # "What does it do?": the concept of the previous answer
 
 
 def normalize(text):
@@ -239,6 +273,20 @@ def _content_words(text):
     return [w for w in re.findall(r"[a-z']+", text.lower().replace("'", "")) if w not in _FILLER_WORDS]
 
 
+def find_chord_group(text):
+    """"Show me examples of barre chords" -> "barre"; "Which chords are easy?" -> "easy"; "What are minor chords?" asks
+    what they are, so it is left to the concept answer."""
+    if _PROGRESSION_ASK_RE.search(text):
+        return None
+    if _EASY_ASK_RE.search(text):
+        return "easy"
+    if _LIST_ASK_RE.search(text):
+        for name, rx in _GROUP_RES:
+            if rx.search(text):
+                return name
+    return None
+
+
 def is_pure_greeting(text):
     """A greeting or a request for help and nothing else ("Hi there!", not "Hi, who won the game?")."""
     return bool(_HELP_RE.match(text)) and not _content_words(text)
@@ -248,6 +296,8 @@ def on_topic(text, chord_text, keys, chords, unsupported):
     """The scope check: True if the message is about guitar, chords or music theory. A key name alone does not count
     when other words are left ("the best Pokemon in C major"). Short follow-ups such as "What comes next?" count."""
     if chords or unsupported or _MUSIC_RE.search(chord_text) or _NUMERAL_SEQ_RE.search(chord_text):
+        return True
+    if _START_RE.search(text) or _CONFUSED_RE.search(text) or _MORE_RE.search(text):
         return True
     words = _content_words(chord_text)
     if keys and (not words or _NUMERAL_ASK_RE.search(chord_text)):
@@ -304,11 +354,20 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     nxt, explain, prog_words = _NEXT_RE.search(t), _EXPLAIN_RE.search(t), _PROGRESSION_RE.search(t)
     lookup = _LOOKUP_RE.search(t)
     has_last = bool(last and last.get("progression"))
+    last_concept = (last or {}).get("concept")
     if task_type:
         req.intent = task_type
-    elif _HELP_RE.match(t) and not chords and not req.key:
+    elif is_pure_greeting(t) and not chords and not req.key:
         req.intent = "help"
-    elif _STATEMENT_RE.search(t) and not (nxt or explain or prog_words or lookup or "?" in t):
+    elif last_concept and not chords and not req.concepts and not req.subject and not _content_words(chord_text) \
+            and (explain or _THIS_RE.search(t) or _MORE_RE.search(t) or _CONFUSED_RE.search(t)):
+        req.intent, req.concepts, req.follow_up = "concept", list(last_concept), True
+    elif not chords and not req.key and not nxt and find_chord_group(t):
+        req.intent, req.chord_group = "chord_lookup", find_chord_group(t)
+    elif _START_RE.search(t) and not chords and not req.key:
+        req.intent, req.topic = "help", "start"
+    elif _STATEMENT_RE.search(t) and not (nxt or explain or prog_words or lookup or "?" in t
+                                          or _QUESTION_CLAUSE_RE.search(t) or _CONFUSED_RE.search(t)):
         req.intent = "learner_note"
     elif lookup and not prog_words and not chords and found_key:
         tonic = tf.key_chord_names(found_key, tf.KEY_CHORDS)[0]  # "How do I play G major?" -> the G chord
@@ -331,10 +390,15 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             req.intent, req.focus, req.uses_last = "progression_explanation", chords[0], True
         else:
             req.intent = "chord_lookup"
-    elif explain and has_last and not _GENERATE_RE.search(t) and (_THIS_RE.search(t) or not prog_words):
+    elif (explain or _CONFUSED_RE.search(t)) and has_last and not _GENERATE_RE.search(t) \
+            and (_THIS_RE.search(t) or not prog_words):
         req.intent, req.uses_last = "progression_explanation", True  # "give me one and explain it" asks for a new one
     elif _PROGRESSION_ASK_RE.search(t) or (_BUILD_RE.search(t) and (req.key or _BUILD_OBJECT_RE.search(t))):
         req.intent = "progression_generation"
+    elif _CONFUSED_RE.search(t):
+        req.topic = "confused"
+    elif (m := _WHAT_TERM_RE.match(t)) and not _NOT_A_TERM_RE.search(m.group(1)) and not req.unsupported:
+        req.topic, req.term = "unknown_term", m.group(1).strip()
 
     if req.intent == "next_chord" and not chords and has_last:
         req.uses_last = True

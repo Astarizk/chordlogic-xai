@@ -166,6 +166,8 @@ class SessionMemory:
         st["turns"].append({"role": role, "content": content, "turn": st["turn_no"], "answer": answer})
         if answer and answer.get("progression"):
             st["last"] = {"key": answer["key"], "progression": list(answer["progression"])}
+        elif answer and answer.get("concept"):  # "What does it do?" follows on from the last term explained
+            st["last"] = {"key": None, "progression": [], "concept": list(answer["concept"])}
         return st["turn_no"]
 
     def note_statements(self, session_id, text, turn):

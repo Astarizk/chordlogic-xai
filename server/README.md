@@ -4,7 +4,8 @@ FastAPI server behind FretBot. It reads what the learner asks for, turns away me
 runs the fine-tuned model (Llama-3.2-3B-Instruct, 4-bit, with the team's Run 3 LoRA adapter) on the music questions,
 checks every model answer with the symbolic guardrail (rule-based theory checker, Music21, the 93-chord guitar
 dictionary, Pydantic), falls back to a rule-built Safe Default when a check keeps failing, and keeps session memory as
-JSON Lines files. Chord lookups, greetings and off-topic messages are written by the program, with no model call.
+JSON Lines files. Chord lookups, greetings, statements and off-topic messages are written by the program, with no model
+call.
 
 `model_code/` holds 13 files copied unchanged from the research project's `MODEL/Training Code/`: the code that
 produced the paper's results. `model_code/SHA256SUMS.txt` lists their hashes, and `tests/test_model_code.py` fails if
@@ -140,9 +141,11 @@ of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
 | `progression_generation` with named chords | "Give me a progression with D and E" | `tutor.generate_around`: the same checks plus "must use these chords", 3 tries, then a progression the program builds around them. Not the path Table 4.5 measures |
 | `progression_explanation` | "Explain C G Am F", "Why does it sound sad?", "What does V mean in D major?" | the pipeline's explanation step: computed facts in the question, the checker, 3 tries, then the rule engine's explanation |
 | `next_chord` | "What comes after C G Am?" | the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the next-chord test); Music21 and the dictionary check the chord |
-| `concept` | "What is an A minor?", "What does home mean?" | the model as FretBot, with the computed facts in the question, and the checker |
-| `learner_note` | "I know G, C and D" | saved to session memory; the model as FretBot replies |
-| `help` | "Hi" | a fixed welcome with example questions; no model |
+| `concept` | "What does home mean?", "What does it do?" | the model as FretBot, with the term's glossary definition (`glossary.py`) as its facts, then the concept checks; 3 tries, then the definition itself as the Safe Default |
+| `concept` about one chord | "What is a G chord?" | its notes, kind and shape from Music21 and the guitar dictionary; no model |
+| `chord_lookup` of a group | "Show me examples of barre chords", "What are the easiest beginner chords?" | a list of shapes from the guitar dictionary; no model |
+| `learner_note` | "I know G, C and D" | saved to session memory; a short fixed reply about what was noted; no model |
+| `help` | "Hi", "How do I start learning?", "What is a tritone?", "How do I tune my guitar?" | a fixed reply: the welcome, first steps, "I don't know that word yet" with related terms, or "I can't answer that well yet"; no model |
 | `out_of_scope` | "Who won the game?", "Make me a sandwich" | a fixed reply that says it is outside FretBot's scope, then gives example questions; no model |
 
 The intent, key, genre and chords are read with rules (`intent.py`), never by the model.
@@ -165,10 +168,18 @@ start with, with a barre warning only when the dictionary says a chord is a barr
 pattern is named as popular only when its numerals match (`FAMOUS_PATTERNS`). The response's `explanation` field stays
 the model's checked text alone; `text` is what the chat shows.
 
-**Shape claims** (`tutor.shape_problems`): the live routes also reject "No barre chords are needed" when a chord is a
-barre, and "the barre chord D" when D is open. This is in `tutor.py`, not `model_code/theory_facts.py`, because that
-file is the checker behind the paper's measured results and must stay as it was. A claim that passes
-`theory_facts.check` can therefore be rejected here.
+**The glossary** (`glossary.py`): one definition for each term FretBot can explain. A concept answer must use the asked
+term, name only the chords of the definition, and not drift back into the progression template (`tutor.concept_problems`).
+`concept_test.py` runs varied wordings through the real model and reports the pass rate and times.
+
+**Follow-ups** (`memory.add_turn`): the session keeps the last concept as well as the last progression, whichever came
+last, so "What does it do?" stays on that term.
+
+**Live checks** (`tutor.live_problems`): the live routes also reject internal names ("chordonomicon"), "in this song",
+mood claims when no chords are given, bass-note claims without a slash chord, "No barre chords are needed" when a chord
+is a barre, "the barre chord D" when D is open, and barre or capo tips when every chord is open. These are in `tutor.py`,
+not `model_code/theory_facts.py`, because that file is the checker behind the paper's measured results and must stay as
+it was. A claim that passes `theory_facts.check` can therefore be rejected here.
 
 **Rejected tries** are logged by the back end (`rejected={...}` on the `generate` line): the reasons only, never the
 learner's message.
@@ -196,7 +207,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 110 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 166 tests, mock mode, no GPU
 ```
 
 The tests cover:

@@ -1,6 +1,8 @@
 """The messages that showed the problems of 2026-11-07: greetings, off-topic questions, chord lookups, and a progression
 with named chords. Mock mode; test_intent.py covers how each message is read."""
 
+import re
+
 import app_pipeline as ap
 import pytest
 import theory_facts as tf
@@ -207,6 +209,230 @@ def test_what_the_program_writes_passes_the_checker(key):
         words = tutor.opening(intent, out, req) + " " + tutor.closing(intent, out)
         assert ap.explanation_problems(words, question, key) == [], words
         assert tutor.shape_problems(words, prog) == [], words
+
+
+@pytest.mark.parametrize("message,group,first", [
+    ("show me examples of barre chords", "barre", "F"), ("How do I play barre chords?", "barre", "F"),
+    ("What are the easiest beginner chords?", "easy", "Em"), ("Show me all minor chords", "minor", "Am"),
+    ("which chords are easy", "easy", "Em"), ("what chords should I learn first", "easy", "Em"),
+])
+def test_a_request_for_a_list_of_chords_shows_them_with_no_model(counted, message, group, first):
+    d = ask(counted, message)
+    assert d["intent"] == "chord_lookup" and d["model"] == "none" and Counting.calls == 0
+    assert d["validation_report"]["chord_group"] == group and d["displayChord"] == first
+    assert set(d["progression"]) <= set(d["chord_shapes"]) and "Hi! I'm FretBot" not in d["text"]
+    for chord in d["progression"]:
+        assert f"- {chord}" in d["text"]
+
+
+def test_every_listed_group_matches_the_dictionary():
+    for group, (chords, _, _) in tutor.CHORD_GROUPS.items():
+        assert all(tutor.gc.shape(c) for c in chords), group
+    assert all(tutor.gc.shape(c)["type"] == "barre" for c in tutor.CHORD_GROUPS["barre"][0])
+    assert all(tutor.gc.shape(c)["type"] == "open" for c in tutor.CHORD_GROUPS["easy"][0])
+    assert tutor.gc.shape("E7")["type"] == tutor.gc.shape("A7")["type"] == "open"
+
+
+def test_a_question_starting_with_i_want_is_answered_not_thanked(counted):
+    d = ask(counted, "I want to start learning, how do i start learning the acoustic guitar")
+    assert d["intent"] == "help" and d["model"] == "none" and Counting.calls == 0
+    assert d["text"].startswith("Great, welcome!") and "Em" in d["text"] and "Thanks for telling me" not in d["text"]
+
+
+def test_a_rephrased_question_is_not_a_statement(client):
+    d = ask(client, 'I want to specifically asked what the "Home Chord"')
+    assert d["intent"] == "concept" and "Thanks for telling me" not in d["text"]
+    assert ask(client, "I like country")["intent"] == "learner_note"
+
+
+@pytest.mark.parametrize("message", ["how do I tune my guitar", "how do I hold a pick", "why do my strings buzz"])
+def test_a_guitar_question_it_cannot_answer_says_so_instead_of_greeting(counted, message):
+    d = ask(counted, message)
+    assert d["intent"] == "help" and Counting.calls == 0
+    assert d["text"].startswith("That's a guitar question, but I can't answer it well yet")
+
+
+def test_confusion_gets_a_reply_or_goes_back_to_the_last_progression(client):
+    d = ask(client, "I don't understand")
+    assert d["intent"] == "help" and d["text"].startswith("No problem")
+    first = ask(client, "Explain G D Em C in G major")
+    again = ask(client, "I don't understand", first["session_id"])
+    assert again["intent"] == "progression_explanation" and again["progression"] == ["G", "D", "Em", "C"]
+
+
+# ---- the glossary and the concept route ------------------------------------------------------------------------
+
+class Writes(MockModel):
+    """The mock model, writing the given explanations in turn and counting its calls."""
+
+    def __init__(self, *texts):
+        super().__init__()
+        self.texts, self.calls = list(texts), []
+
+    def explanation(self, question, context="", system=None, plain_text=False):
+        self.calls.append(question)
+        return self.texts[min(len(self.calls), len(self.texts)) - 1]
+
+
+@pytest.fixture
+def writes(client):
+    import app as server
+
+    real = server.STATE["engine"]
+
+    def use(*texts):
+        server.STATE["engine"] = Writes(*texts)
+        return server.STATE["engine"]
+    yield use
+    server.STATE["engine"] = real
+
+
+def test_every_glossary_definition_is_correct_and_every_concept_has_one():
+    import intent
+    from glossary import GLOSSARY
+
+    assert {cid for cid, _ in intent.CONCEPTS} == set(GLOSSARY)
+    for cid, entry in GLOSSARY.items():
+        text = entry["definition"]
+        assert re.search(entry["on_term"], text, re.I), cid
+        assert tutor.m21g.check_explanation(text, "C major") == [], cid
+        assert tutor.live_problems(text, [], slash_allowed=cid == "slash") == [], cid
+        assert intent.read_request(entry["next"]).intent != "out_of_scope", cid
+
+
+@pytest.mark.parametrize("message", ["what is the home chord", 'I want to specifically asked what the "Home Chord"',
+                                     'what specifically is the meaning of the "Home Chord". What does it do?'])
+def test_the_model_gets_the_definition_as_its_facts_not_a_key(writes, client, message):
+    model = writes("The home chord, or tonic, is where the music feels at rest.")
+    d = ask(client, message)
+    assert d["intent"] == "concept" and d["status"] == "ok" and d["model"] == "mock" and d["key"] is None
+    question = model.calls[0]
+    assert question["input"].startswith("term: home chord; facts: The home chord") and "key:" not in question["input"]
+    assert "home chord" in question["instruction"] and message in question["instruction"]
+    assert d["text"].startswith("Good question!") and d["explanation"] in d["text"] and "Want to keep going?" in d["text"]
+
+
+@pytest.mark.parametrize("bad,kind", [
+    ("Next, take a look at the chordonomicon to see the home chord.", "internal_name"),
+    ("In this song, the home chord is C.", "in_this_song"),
+    ("The home chord feels wistful and longing.", "mood_no_chords"),
+    ("The home chord is played with a different bass note on the bottom.", "bass_claim"),
+    ("The sky is blue today.", "off_term"),
+    ("The home chord is C. Each chord in this progression has a job.", "template_drift"),
+    ("The home chord is C. Listen for Em.", "invented_chord"),
+    ("The home chord is C. C is ii.", "numeral"),
+])
+def test_a_bad_concept_answer_is_rejected_and_the_definition_is_the_safe_default(writes, client, bad, kind):
+    from glossary import GLOSSARY
+
+    model = writes(bad)
+    d = ask(client, "what is the home chord")
+    rejected = d["validation_report"]["explanation"]["rejected"]
+    assert len(model.calls) == 3 and len(rejected) == 3 and d["status"] == "safe_default"
+    assert kind in rejected[0] or (kind == "numeral" and "roman_numeral" in rejected[0])
+    assert d["explanation"] == GLOSSARY["home"]["definition"] and d["text"].startswith("Good question!")
+    assert d["text"].endswith('Try asking "What is the dominant?".')
+
+
+def test_a_retry_can_pass(writes, client):
+    model = writes("In this song, the home chord is C.", "The home chord, or tonic, is where the music rests.")
+    d = ask(client, "what is the tonic")
+    assert d["status"] == "ok" and len(model.calls) == 2 and d["retry_count"] == 1
+
+
+def test_a_named_key_adds_its_chords_to_the_facts(writes, client):
+    model = writes("In G major, the dominant is D.")
+    d = ask(client, "what is the dominant in G major?")
+    assert d["status"] == "ok" and d["key"] == "G major" and "the dominant is D" in model.calls[0]["input"]
+
+
+def test_a_follow_up_stays_on_the_last_concept(writes, client):
+    model = writes("The home chord, or tonic, is where the music rests.")
+    first = ask(client, "what is the home chord")
+    d = ask(client, "what does it do?", first["session_id"])
+    assert d["intent"] == "concept" and d["validation_report"]["follow_up"] is True
+    assert model.calls[1]["input"].startswith("term: home chord;") and d["text"].startswith("Sure, let's look")
+    more = ask(client, "tell me more", first["session_id"])
+    assert more["intent"] == "concept" and more["validation_report"]["concept"] == ["home"]
+
+
+def test_a_follow_up_after_a_progression_stays_on_the_progression(client):
+    first = ask(client, "Explain G D Em C in G major")
+    d = ask(client, "What does it do?", first["session_id"])
+    assert d["intent"] == "progression_explanation" and d["progression"] == ["G", "D", "Em", "C"]
+
+
+def test_a_follow_up_with_a_new_topic_is_not_a_follow_up(client):
+    first = ask(client, "what is the home chord")
+    assert ask(client, "who won the game", first["session_id"])["intent"] == "out_of_scope"
+
+
+@pytest.mark.parametrize("message,term", [("what is a tritone", "tritone"), ("What does arpeggio mean?", "arpeggio"),
+                                          ("define hammer-on", "hammer-on")])
+def test_an_unknown_term_says_so_and_suggests_others(counted, message, term):
+    d = ask(counted, message)
+    assert d["intent"] == "help" and Counting.calls == 0 and d["model"] == "none"
+    assert d["text"].startswith(f'I don\'t know "{term}" yet') and "home chord" in d["text"]
+
+
+def test_what_is_a_chord_comes_from_the_dictionary_and_music21(counted):
+    d = ask(counted, "what is a G chord")
+    assert d["intent"] == "concept" and d["model"] == "none" and Counting.calls == 0 and d["status"] == "ok"
+    assert "G, B and D" in d["text"] and "major chord" in d["text"] and "3 2 0 0 0 3" in d["text"]
+    assert d["displayChord"] == "G" and d["text"].startswith("Good question!") and "try it with" in d["text"]
+    am = ask(counted, "What is an A minor")
+    assert am["displayChord"] == "Am" and am["key"] == "A minor" and "A, C and E" in am["text"]
+    assert "x 0 2 2 1 0" in am["text"] and "name of a key" in am["text"]
+
+
+@pytest.mark.parametrize("chord", ["F", "Bb", "F#m", "Cmaj7", "G7", "Dm7", "C/E"])
+def test_chord_facts_name_the_chords_real_notes(chord):
+    text = tutor.chord_facts_text(chord)
+    named = re.search(r"notes (.+?) played", text).group(1).replace(" and ", ", ").split(", ")
+    assert {tf.PITCH_CLASS[n] for n in named} == tf.chord_pcs(chord)
+
+
+def test_a_statement_gets_a_short_fixed_reply_about_what_was_said(counted):
+    d = ask(counted, "I know G, C and D")
+    assert d["intent"] == "learner_note" and d["model"] == "none" and Counting.calls == 0
+    assert d["text"].startswith("Nice, you already know G, C and D.") and "C major" not in d["text"]
+    assert ask(counted, "I like country")["text"].startswith("Country, great choice.")
+
+
+@pytest.mark.parametrize("text,prog,kind", [
+    ("See the chordonomicon for more.", ["G"], "internal_name"), ("I learned this from the dataset.", ["G"], "internal_name"),
+    ("In this song, G is home.", ["G"], "in_this_song"), ("It feels wistful.", [], "mood_no_chords"),
+    ("G has a different bass note.", ["G"], "bass_claim"),
+    ("Then work on playing the V chord with a barre.", ["G", "D"], "barre_tip"),
+    ("Then play the full progression with a capo.", ["G", "D"], "capo_tip"),
+])
+def test_the_live_checks_reject(text, prog, kind):
+    assert kind in [p["type"] for p in tutor.live_problems(text, prog)]
+
+
+@pytest.mark.parametrize("text,prog", [
+    ("It feels wistful.", ["G", "D"]), ("G/B has a different bass note.", ["G/B"]),
+    ("No barre chords are needed here.", ["G", "D"]), ("Then work on the barre chord F.", ["G", "F"]),
+    ("A capo helps with these.", ["F", "Bm"]),
+])
+def test_the_live_checks_pass(text, prog):
+    assert tutor.live_problems(text, prog) == []
+
+
+def test_a_rejected_explanation_names_the_live_check(writes, client):
+    writes("In this song, G is the home chord.")
+    d = ask(client, "Explain G D Em C in G major")
+    assert d["status"] == "safe_default" and d["validation_report"]["explanation"]["rejected"][0] == ["in_this_song"]
+
+
+def test_live_checks_on_a_generated_progression_are_logged_by_name(writes, client, caplog):
+    import logging
+
+    writes("In this song, G is the home chord.")
+    with caplog.at_level(logging.INFO, logger="chordlogic"):
+        d = ask(client, "Give me a beginner chord progression in G major")
+    assert d["status"] == "safe_default" and d["validation_report"]["live_checks_rejected"] == ["in_this_song"] * 3
+    assert any("live_checks" in r.getMessage() and "in_this_song" in r.getMessage() for r in caplog.records)
 
 
 def test_rejected_reasons_are_logged(client, caplog):

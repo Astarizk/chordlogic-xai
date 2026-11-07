@@ -21,7 +21,7 @@ def test_statements_become_records():
 
 def test_memory_jsonl_written_with_the_paper_fields(client, tmp_path):
     d = ask(client, "I know G, C, D and Em")
-    assert d["intent"] == "learner_note" and d["model"] == "mock"
+    assert d["intent"] == "learner_note" and d["model"] == "none"
     path = tmp_path / "sessions" / f"{d['session_id']}.jsonl"
     rec = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
     assert set(rec) == FIELDS and rec["memory_type"] == "known_chords" and rec["session_id"] == d["session_id"]
