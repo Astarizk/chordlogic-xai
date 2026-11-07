@@ -148,10 +148,6 @@ class MockModel:
         return " " + json.dumps(prog) + ', "explanation": "..."}'
 
     def explanation(self, question, context="", system=None, plain_text=False):
-        if not tf.KEY_RE.search(question["input"]):  # a concept question: the facts are the term's definition
-            self.last_system = system
-            definition = question["input"].split("; facts: ", 1)[1]
-            return "This is the dominant. Dm is its chord." if self.kind == "broken" else definition
         key = tf.KEY_RE.search(question["input"]).group(1)
         prog = tf.extract_progression_chords(question["input"])
         self.last_system = system

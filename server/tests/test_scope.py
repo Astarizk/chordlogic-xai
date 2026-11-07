@@ -287,73 +287,65 @@ def writes(client):
     server.STATE["engine"] = real
 
 
-def test_every_glossary_definition_is_correct_and_every_concept_has_one():
+def test_every_glossary_entry_is_correct_and_every_concept_has_one():
     import intent
     from glossary import GLOSSARY
 
     assert {cid for cid, _ in intent.CONCEPTS} == set(GLOSSARY)
     for cid, entry in GLOSSARY.items():
-        text = entry["definition"]
-        assert re.search(entry["on_term"], text, re.I), cid
-        assert tutor.m21g.check_explanation(text, "C major") == [], cid
-        assert tutor.live_problems(text, [], slash_allowed=cid == "slash") == [], cid
+        assert entry["definition"] and entry["does"], cid
+        assert tutor.m21g.check_explanation(f"{entry['definition']} {entry['does']}", "C major") == [], cid
         assert intent.read_request(entry["next"]).intent != "out_of_scope", cid
 
 
 @pytest.mark.parametrize("message", ["what is the home chord", 'I want to specifically asked what the "Home Chord"',
                                      'what specifically is the meaning of the "Home Chord". What does it do?'])
-def test_the_model_gets_the_definition_as_its_facts_not_a_key(writes, client, message):
-    model = writes("The home chord, or tonic, is where the music feels at rest.")
-    d = ask(client, message)
-    assert d["intent"] == "concept" and d["status"] == "ok" and d["model"] == "mock" and d["key"] is None
-    question = model.calls[0]
-    assert question["input"].startswith("term: home chord; facts: The home chord") and "key:" not in question["input"]
-    assert "home chord" in question["instruction"] and message in question["instruction"]
-    assert d["text"].startswith("Good question!") and d["explanation"] in d["text"] and "Want to keep going?" in d["text"]
-
-
-@pytest.mark.parametrize("bad,kind", [
-    ("Next, take a look at the chordonomicon to see the home chord.", "internal_name"),
-    ("In this song, the home chord is C.", "in_this_song"),
-    ("The home chord feels wistful and longing.", "mood_no_chords"),
-    ("The home chord is played with a different bass note on the bottom.", "bass_claim"),
-    ("The sky is blue today.", "off_term"),
-    ("The home chord is C. Each chord in this progression has a job.", "template_drift"),
-    ("The home chord is C. Listen for Em.", "invented_chord"),
-    ("The home chord is C. C is ii.", "numeral"),
-])
-def test_a_bad_concept_answer_is_rejected_and_the_definition_is_the_safe_default(writes, client, bad, kind):
+def test_a_concept_question_gets_the_glossary_answer_with_no_model(counted, message):
     from glossary import GLOSSARY
 
-    model = writes(bad)
-    d = ask(client, "what is the home chord")
-    rejected = d["validation_report"]["explanation"]["rejected"]
-    assert len(model.calls) == 3 and len(rejected) == 3 and d["status"] == "safe_default"
-    assert kind in rejected[0] or (kind == "numeral" and "roman_numeral" in rejected[0])
-    assert d["explanation"] == GLOSSARY["home"]["definition"] and d["text"].startswith("Good question!")
+    d = ask(counted, message)
+    assert d["intent"] == "concept" and d["model"] == "none" and d["status"] == "ok" and Counting.calls == 0
+    assert d["explanation"] == f"{GLOSSARY['home']['definition']} {GLOSSARY['home']['does']}" and d["key"] is None
+    assert d["text"].startswith("Good question!") and d["explanation"] in d["text"]
     assert d["text"].endswith('Try asking "What is the dominant?".')
 
 
-def test_a_retry_can_pass(writes, client):
-    model = writes("In this song, the home chord is C.", "The home chord, or tonic, is where the music rests.")
-    d = ask(client, "what is the tonic")
-    assert d["status"] == "ok" and len(model.calls) == 2 and d["retry_count"] == 1
+@pytest.mark.parametrize("message,expected", [
+    ("What is a capo", "capo"), ("what is a seventh chord", "seventh"), ("what is a dominant", "dominant"),
+    ("What does subdominant mean?", "subdominant"), ("What is a key?", "key"), ("what is a scale", "scale"),
+    ("What are Roman numerals?", "numerals"), ("What is the relative minor?", "relative"),
+    ("what is a slash chord", "slash"), ("What is a chord?", "chord"), ("What is tension in music?", "tension"),
+    ("What is the difference between major and minor chords?", "major_minor"), ("What is an open chord?", "open"),
+    ("What is a barre chord?", "barre"), ("What is a chord progression?", "progression"),
+])
+def test_each_term_is_read_and_answered(counted, message, expected):
+    d = ask(counted, message)
+    assert d["validation_report"]["concept"] == [expected] and d["model"] == "none" and Counting.calls == 0
 
 
-def test_a_named_key_adds_its_chords_to_the_facts(writes, client):
-    model = writes("In G major, the dominant is D.")
-    d = ask(client, "what is the dominant in G major?")
-    assert d["status"] == "ok" and d["key"] == "G major" and "the dominant is D" in model.calls[0]["input"]
+def test_the_concept_test_questions_are_all_read_as_their_terms():
+    import concept_test
+    import intent
+
+    for message, expected, follow in concept_test.QUESTIONS:
+        last = {"concept": ["home"], "progression": [], "key": None} if follow else None
+        assert expected in intent.read_request(message, last).concepts, message
 
 
-def test_a_follow_up_stays_on_the_last_concept(writes, client):
-    model = writes("The home chord, or tonic, is where the music rests.")
-    first = ask(client, "what is the home chord")
-    d = ask(client, "what does it do?", first["session_id"])
-    assert d["intent"] == "concept" and d["validation_report"]["follow_up"] is True
-    assert model.calls[1]["input"].startswith("term: home chord;") and d["text"].startswith("Sure, let's look")
-    more = ask(client, "tell me more", first["session_id"])
-    assert more["intent"] == "concept" and more["validation_report"]["concept"] == ["home"]
+def test_a_named_key_adds_its_chords_to_the_answer(counted):
+    d = ask(counted, "what is the dominant in G major?")
+    assert d["key"] == "G major" and "the dominant is D" in d["text"] and Counting.calls == 0
+
+
+def test_a_follow_up_gets_the_role_of_the_last_concept(counted):
+    from glossary import GLOSSARY
+
+    first = ask(counted, "what is the home chord")
+    d = ask(counted, "what does it do?", first["session_id"])
+    assert d["intent"] == "concept" and d["validation_report"]["follow_up"] is True and Counting.calls == 0
+    assert d["explanation"] == GLOSSARY["home"]["does"] and d["text"].startswith("Sure, here's what it does.")
+    more = ask(counted, "tell me more", first["session_id"])
+    assert more["validation_report"]["concept"] == ["home"] and GLOSSARY["home"]["definition"] in more["text"]
 
 
 def test_a_follow_up_after_a_progression_stays_on_the_progression(client):
@@ -365,6 +357,78 @@ def test_a_follow_up_after_a_progression_stays_on_the_progression(client):
 def test_a_follow_up_with_a_new_topic_is_not_a_follow_up(client):
     first = ask(client, "what is the home chord")
     assert ask(client, "who won the game", first["session_id"])["intent"] == "out_of_scope"
+
+
+# ---- a wrong barre or capo tip is dropped, not retried ----------------------------------------------------------
+
+GOOD = "G is I, the tonic, the home chord where the music feels at rest. D is V, the dominant. Em is vi, the relative minor."
+QUESTION = tf.add_facts("key: G major; progression: G - D - Em")
+
+
+@pytest.mark.parametrize("tip,kinds", [
+    ("Practice tip: start with the open shapes G, D and Em, then work on the barre chord D.", "barre"),
+    ("Then work on playing the V chord with a barre.", "barre"),
+    ("Practice tip: then work on playing the progression as a barre chord.", "barre"),
+    ("Then work on playing the full progression with a capo.", "capo"),
+])
+def test_a_wrong_tip_is_dropped_and_the_rest_kept(tip, kinds, caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="chordlogic"):
+        text, dropped = tutor.drop_wrong_tips(f"{GOOD} {tip}", QUESTION, "G major", ["G", "D", "Em"])
+    assert text == GOOD and dropped == [tip]
+    assert any(f"dropped sentence: {tip}" in r.getMessage() for r in caplog.records)
+
+
+def test_a_sentence_with_another_problem_is_not_dropped():
+    bad = "G is ii, and D is a barre chord."  # a wrong numeral too: this answer must be rejected, not trimmed
+    text = f"{GOOD} {bad}"
+    assert tutor.drop_wrong_tips(text, QUESTION, "G major", ["G", "D", "Em"]) == (text, [])
+
+
+def test_nothing_is_dropped_from_a_clean_answer_or_a_true_tip():
+    text = f"{GOOD} No barre chords are needed here."
+    assert tutor.drop_wrong_tips(text, QUESTION, "G major", ["G", "D", "Em"]) == (text, [])
+
+
+def test_nothing_is_dropped_when_too_little_is_left():
+    text = "G is I, the tonic. Then work on playing it with a barre."
+    assert tutor.drop_wrong_tips(text, QUESTION, "G major", ["G", "D", "Em"]) == (text, [])
+
+
+def test_nothing_is_dropped_when_the_rest_still_fails():
+    text = f"{GOOD} In this song, G rests. Then work on playing it with a barre."
+    assert tutor.drop_wrong_tips(text, QUESTION, "G major", ["G", "D", "Em"]) == (text, [])
+
+
+def test_a_barre_chord_tip_stays_when_a_barre_chord_is_there():
+    question = tf.add_facts("key: C major; progression: C - F - G")
+    text = "C is I, the tonic. F is IV, the subdominant. Start with the open shapes C and G, then work on the barre chord F."
+    assert tutor.drop_wrong_tips(text, question, "C major", ["C", "F", "G"]) == (text, [])
+
+
+def test_an_answer_with_a_wrong_tip_costs_no_retry_on_either_route(writes, client):
+    tip = "Then work on playing the full progression with a capo."
+    model = writes(f"Everything here is measured against the home chord of G major. G is I, the tonic. {tip}")
+    d = ask(client, "Explain G D Em C in G major")
+    assert d["status"] == "ok" and len(model.calls) == 1 and d["validation_report"]["dropped_sentences"] == [tip]
+    assert tip not in d["text"] and "Want to try it?" in d["text"]
+    model = writes(f"Everything here is measured against the home chord of G major. G is I, the tonic. {tip}")
+    model.progression = lambda question, prefix, context="": ' ["G", "D", "Em", "C"]'  # every chord open
+    g = ask(client, "Give me a beginner chord progression in G major")
+    assert g["status"] == "ok" and len(model.calls) == 1 and g["validation_report"]["dropped_sentences"] == [tip]
+    assert tip not in g["explanation"]
+
+
+def test_a_rejected_answer_logs_its_start_and_end(writes, client, caplog):
+    import logging
+
+    start, end = "In this song, G is home. " + "G is the home chord. " * 40, "The very last words are here."
+    writes(start + end)
+    with caplog.at_level(logging.INFO, logger="chordlogic"):
+        ask(client, "Explain G D Em C in G major")
+    line = next(r.getMessage() for r in caplog.records if "rejected try" in r.getMessage())
+    assert "In this song, G is home." in line and end in line and " ... " in line
 
 
 @pytest.mark.parametrize("message,term", [("what is a tritone", "tritone"), ("What does arpeggio mean?", "arpeggio"),
@@ -401,7 +465,7 @@ def test_a_statement_gets_a_short_fixed_reply_about_what_was_said(counted):
 
 @pytest.mark.parametrize("text,prog,kind", [
     ("See the chordonomicon for more.", ["G"], "internal_name"), ("I learned this from the dataset.", ["G"], "internal_name"),
-    ("In this song, G is home.", ["G"], "in_this_song"), ("It feels wistful.", [], "mood_no_chords"),
+    ("In this song, G is home.", ["G"], "in_this_song"),
     ("G has a different bass note.", ["G"], "bass_claim"),
     ("Then work on playing the V chord with a barre.", ["G", "D"], "barre_tip"),
     ("Then play the full progression with a capo.", ["G", "D"], "capo_tip"),

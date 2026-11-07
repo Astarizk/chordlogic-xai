@@ -1,5 +1,5 @@
 """The model writes the music answers with FretBot's teacher personality; the JSON steps keep the training prompt; the
-checker still reads every claim. Lookups, greetings and off-topic messages use no model (test_scope.py)."""
+checker still reads every claim. Lookups, concepts, greetings and off-topic messages use no model (test_scope.py)."""
 
 import pytest
 
@@ -11,7 +11,6 @@ CONVERSATION = [  # (message, intent); the conversation that felt too strict, th
      "explain to me simply what is an A minor? Plus i am intrigued with the beginner progression in A minor "
      "(Am – F – G – E7 – Am – F – G – E7 (i – VI – VII – V7 – i – VI – VII – V7). Can you explain to me what this is",
      "progression_explanation"),
-    ('Can you explain to me what is the "own place relative to home?"', "concept"),
     ("Give me a progression in G major", "progression_generation"),
     ("What comes next?", "next_chord"),
 ]
