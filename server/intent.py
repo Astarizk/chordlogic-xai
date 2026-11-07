@@ -425,6 +425,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.follow_up, req.key_follow_up, req.subject, chords = True, True, None, []
     elif next_key and last_kind == "progression":
         req.intent, req.key, req.key_source, req.subject, chords = "progression_generation", next_key, "text", None, []
+        req.key_follow_up = True
     elif next_key and (last_kind == "lookup" or maybe_chord):
         chord = found_key and tf.key_chord_names(next_key, tf.KEY_CHORDS)[0] if not chords else chords[0]
         chord = chord or tf.key_chord_names(next_key, tf.KEY_CHORDS)[0]
