@@ -48,7 +48,7 @@ export default function App() {
     try {
       await new Promise((resolve) => setTimeout(resolve, 380));
       const response = await generateResponse(text, CHORD_LIBRARY);
-      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source };
+      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source, suggestions: response.suggestions };
       setMessages((prev) => [...prev, botMsg]);
 
       if (response.displayChord && CHORD_LIBRARY[response.displayChord]) {

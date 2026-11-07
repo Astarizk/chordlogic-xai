@@ -56,6 +56,7 @@ class GenerateResponse(BaseModel):
     text: str
     displayChord: str | None
     relatedChords: list[str]
+    suggestions: list[str] = []                           # questions to tap when FretBot was not sure what was meant
     timings_ms: dict[str, float]
 
 

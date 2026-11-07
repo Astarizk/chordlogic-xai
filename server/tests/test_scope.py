@@ -245,11 +245,12 @@ def test_a_rephrased_question_is_not_a_statement(client):
     assert ask(client, "I like country")["intent"] == "learner_note"
 
 
-@pytest.mark.parametrize("message", ["how do I tune my guitar", "how do I hold a pick", "why do my strings buzz"])
-def test_a_guitar_question_it_cannot_answer_says_so_instead_of_greeting(counted, message):
+@pytest.mark.parametrize("message", ["how do I tune my guitar", "how do I hold a pick", "why do my strings buzz",
+                                     "my guitar sings purple on tuesdays"])
+def test_a_guitar_message_it_cannot_read_offers_guesses(counted, message):
     d = ask(counted, message)
     assert d["intent"] == "help" and Counting.calls == 0
-    assert d["text"].startswith("That's a guitar question, but I can't answer it well yet")
+    assert d["text"] == "I'm not sure what you mean. Did you mean:" and 2 <= len(d["suggestions"]) <= 3
 
 
 def test_confusion_gets_a_reply_or_goes_back_to_the_last_progression(client):
@@ -532,6 +533,179 @@ def test_live_checks_on_a_generated_progression_are_logged_by_name(writes, clien
         d = ask(client, "Give me a beginner chord progression in G major")
     assert d["status"] == "safe_default" and d["validation_report"]["live_checks_rejected"] == ["in_this_song"] * 3
     assert any("live_checks" in r.getMessage() and "in_this_song" in r.getMessage() for r in caplog.records)
+
+
+# ---- beginner phrases, follow-ups in a new key, quotes and guesses ------------------------------------------------
+
+@pytest.mark.parametrize("message", [
+    "i have no prior language in guitar. please teach me", "teach me", "please teach me", "I'm a beginner", "im a beginner",
+    "I am a complete beginner", "I'm new", "im new", "i have no experience", "I have no knowledge", "no knowledge of guitar",
+    "never played before", "i never played", "where do I start", "where should i start", "help me learn",
+    "help me learn guitar", "I don't know anything about guitar", "i dont know anything",
+])
+def test_a_beginner_gets_the_first_steps_guide(counted, message):
+    d = ask(counted, message)
+    assert d["intent"] == "help" and d["validation_report"]["topic"] == "start" and Counting.calls == 0
+    assert d["text"].startswith("Great, welcome!")
+
+
+@pytest.mark.parametrize("message", ["teach me math", "I'm new to the city", "i have no experience with cooking",
+                                     "never played basketball", "help me learn french"])
+def test_the_same_words_about_something_else_stay_out_of_scope(counted, message):
+    assert ask(counted, message)["intent"] == "out_of_scope"
+
+
+def test_teach_me_a_term_still_explains_the_term(client):
+    assert ask(client, "teach me what a barre chord is")["validation_report"].get("concept") == ["barre"]
+
+
+def after(client, first, second):
+    return ask(client, second, ask(client, first)["session_id"])
+
+
+@pytest.mark.parametrize("first,second,key,expected", [
+    ("what is the roman numeral", "how about A major", "A major", ["I is A", "IV is D", "V is E", "vi is F#m"]),
+    ("what is the home chord", "what about G major", "G major", ["the home chord is G"]),
+    ("what is the dominant", "how about E minor", "E minor", ["the dominant is Bm", "as B instead", "back to Em"]),
+    ("what is the dominant", "and in G", "G major", ["the dominant is D"]),
+    ("what is the subdominant", "in D", "D major", ["the subdominant is G"]),
+    ("what is the subdominant", "how about Am", "A minor", ["the subdominant is Dm"]),
+    ("what is the relative minor", "what about D major", "D major", ["the relative minor is Bm"]),
+    ("what is the relative minor", "how about A minor", "A minor", ["already a minor key", "relative major is C"]),
+    ("what is a scale", "how about G major", "G major", ["The G major scale is G, A, B, C, D, E and F#"]),
+    ("what is a scale", "how about A minor", "A minor", ["The A minor scale is A, B, C, D, E, F and G"]),
+    ("what is a key", "how about the key of G", "G major", ["G major is a family", "Em"]),
+])
+def test_a_concept_follow_up_repeats_it_for_the_new_key(counted, first, second, key, expected):
+    d = after(counted, first, second)
+    assert d["intent"] == "concept" and d["key"] == key and Counting.calls == 0 and d["model"] == "none"
+    assert d["text"].startswith(f"Sure, here it is in {key}.")
+    for part in expected:
+        assert part in d["explanation"]
+
+
+@pytest.mark.parametrize("first", ["what is a capo", "what is a barre chord", "what is a chord"])
+def test_a_term_that_does_not_change_with_the_key_says_so(counted, first):
+    d = after(counted, first, "how about A major")
+    assert d["intent"] == "concept" and d["explanation"].startswith("That one works the same in every key.")
+    assert d["text"].startswith("Sure, here you go.")
+
+
+@pytest.mark.parametrize("key", [f"{t} major" for t in ("C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F")]
+                         + [f"{t} minor" for t in ("A", "E", "B", "F#", "C#", "G#", "Eb", "Bb", "F", "C", "G", "D")])
+def test_every_key_specific_answer_is_right_in_every_key(key):
+    from glossary import GLOSSARY
+
+    named = {"home", "subdominant", "dominant", "relative", "numerals", "key", "scale"}
+    for concept in GLOSSARY:
+        sentence = tutor.key_sentence(concept, key)
+        assert (sentence is not None) == (concept in named), concept
+        if sentence:
+            assert tutor.m21g.check_explanation(sentence, key) == [], (concept, sentence)
+    chords = tf.key_chord_names(key, tf.KEY_CHORDS)
+    assert chords[0] in tutor.key_sentence("home", key) and all(c in tutor.key_sentence("numerals", key) for c in chords)
+
+
+def test_a_key_follow_up_after_a_progression_writes_a_new_one(client):
+    d = after(client, "Give me a beginner chord progression in G major", "how about A major")
+    assert d["intent"] == "progression_generation" and d["key"] == "A major"
+    assert all(tf.in_key(c, "A major") for c in d["progression"])
+
+
+def test_a_follow_up_after_a_chord_shows_the_new_chord(counted):
+    d = after(counted, "show me G", "how about D")
+    assert d["intent"] == "chord_lookup" and d["displayChord"] == "D" and d["chord_shapes"]["D"]["frets"][2] == 0
+    assert after(counted, "show me G", "how about Am")["displayChord"] == "Am"
+    assert after(counted, "show me G", "what about A major")["displayChord"] == "A"
+
+
+def test_a_chord_shown_after_a_progression_is_what_the_follow_up_follows(client):
+    first = ask(client, "Explain G D Em C in G major")
+    ask(client, "show me G", first["session_id"])
+    d = ask(client, "how about D", first["session_id"])
+    assert d["intent"] == "chord_lookup" and d["displayChord"] == "D"
+    assert ask(client, "Explain it", first["session_id"])["progression"] == ["G", "D", "Em", "C"]
+
+
+def test_a_key_follow_up_with_nothing_before_it_still_answers(counted):
+    d = ask(counted, "how about A major")
+    assert d["intent"] == "concept" and d["displayChord"] == "A" and "name of a key" in d["text"]
+    assert ask(counted, "how about D")["displayChord"] == "D"
+    assert ask(counted, "how about pizza")["intent"] == "out_of_scope"
+
+
+QUOTED = ('you said "In C major, I is C, IV is F, V is G and vi is Am. They let you describe a progression in any key with '
+          'the same numbers, so you can move it to another key easily." what is the C major')
+
+
+def test_a_long_quote_is_ignored(counted):
+    d = ask(counted, QUOTED)
+    plain = ask(counted, "what is the C major")
+    assert d["intent"] == "concept" and d["key"] == "C major" and d["displayChord"] == "C" and Counting.calls == 0
+    assert d["explanation"] == plain["explanation"] and "name of a key" in d["text"]
+    curly = QUOTED.replace('said "', "said \u201c").replace('easily."', "easily.\u201d")
+    assert ask(counted, curly)["explanation"] == plain["explanation"]
+
+
+def test_a_short_quote_is_still_read(client):
+    assert ask(client, 'what does "Home Chord" mean')["validation_report"]["concept"] == ["home"]
+    assert ask(client, 'Can you explain to me what is the "own place relative to home?"')["validation_report"]["concept"] == ["home"]
+
+
+def test_a_message_that_is_only_a_long_quote_is_still_read():
+    import intent
+
+    text = '"Give me a beginner chord progression in G major please"'
+    assert intent.without_long_quotes(text) == text
+
+
+def test_pasted_text_with_no_quote_marks_does_not_build_a_progression():
+    import intent
+
+    pasted = ("In C major, I is C, IV is F, V is G and vi is Am. They let you describe a progression in any key with the "
+              "same numbers.")
+    assert intent.read_request(pasted).must_include == []
+
+
+@pytest.mark.parametrize("text,chords", [
+    ("A progression with D and E", ["D", "E"]), ("a progression using G and C please", ["G", "C"]),
+    ("I want to use D chord and E chord in a very happy progression", ["D", "E"]),
+    ("a progression that includes Am and F", ["Am", "F"]),
+])
+def test_the_named_chords_route_still_works_without_a_verb(text, chords):
+    import intent
+
+    assert intent.read_request(text).must_include == chords
+
+
+def test_guesses_come_from_the_recognised_words():
+    import intent
+
+    def guess(text):
+        return tutor.guess_questions(text, intent.read_request(text))
+
+    assert "What is a chord?" in guess("my chords taste strange")
+    assert "What is a scale?" in guess("my notes are sleepy")
+    assert all(len(guess(m)) <= 3 for m in ("guitar", "my chords taste strange", "strings"))
+
+
+@pytest.mark.parametrize("message", ["my guitar sings purple on tuesdays", "my chords taste strange", "my notes are sleepy",
+                                     "the fingers of my tempo", "that theory stuff", "G major"])
+def test_every_guess_is_a_question_fretbot_can_answer(client, message):
+    d = ask(client, message)
+    assert d["suggestions"], message
+    for question in d["suggestions"]:
+        answer = ask(client, question)
+        assert answer["intent"] != "out_of_scope" and not answer["suggestions"], question
+
+
+def test_off_topic_messages_keep_the_scope_reply_with_no_guesses(counted):
+    d = ask(counted, "Tell me the pseudo legendaries in Pokemon and their base stat totals")
+    assert d["intent"] == "out_of_scope" and d["suggestions"] == [] and d["text"].startswith("Sorry")
+
+
+def test_other_replies_have_no_guesses(counted):
+    assert ask(counted, "hi")["suggestions"] == [] and ask(counted, "show me G")["suggestions"] == []
 
 
 def test_rejected_reasons_are_logged(client, caplog):
