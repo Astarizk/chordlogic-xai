@@ -9,9 +9,11 @@ the back end with start_real_model.cmd first.
 import json
 import statistics
 import sys
+import time
 import urllib.request
 
 URL = "http://localhost:8000/api/generate"
+PAUSE_SECONDS = 3.2
 
 # (message, expected glossary id); a message with "follow" continues the conversation of the message before it
 QUESTIONS = [
@@ -62,6 +64,7 @@ def main(path):
     rows, session = [], None
     with open(path, "w", encoding="utf-8") as out:
         for message, expected, follow in QUESTIONS:
+            time.sleep(PAUSE_SECONDS)  # answers are instant, so stay under the back end's 20 requests a minute
             d = ask(message, session if follow else None)
             session = d["session_id"]
             report = d["validation_report"]
