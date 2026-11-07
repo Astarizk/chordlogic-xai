@@ -35,7 +35,7 @@ import music21_guard as m21g
 import theory_facts as tf
 from engine import TEACHER_PROMPT
 from glossary import GLOSSARY, suggestions_for
-from intent import find_key, infer_key, is_pure_greeting, numerals_to_chords, read_request
+from intent import find_key, infer_key, is_pure_greeting, numerals_to_chords, read_request, without_long_quotes
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
@@ -763,7 +763,7 @@ def answer(body, engine, memory):
     last = memory.state(sid)["last"]
 
     t = time.perf_counter()
-    saved = memory.note_statements(sid, body.user_prompt, turn)
+    saved = memory.note_statements(sid, without_long_quotes(body.user_prompt), turn)  # a pasted answer is not about them
     write_ms = (time.perf_counter() - t) * 1000
     t = time.perf_counter()
     records = memory.retrieve(sid, body.user_prompt)
@@ -799,6 +799,8 @@ def answer(body, engine, memory):
     remembered = {"key": out.get("key"), "progression": prog} if progression_answer and prog else None
     if out.get("concept"):
         remembered = {"concept": out["concept"]}
+    elif intent == "concept" and display:
+        remembered = {"subject": display}
     if intent == "chord_lookup" and not req.chord_group:
         remembered = {"lookup": display}
     memory.add_turn(sid, "assistant", text, answer=remembered)

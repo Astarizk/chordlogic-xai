@@ -184,7 +184,7 @@ the theory code, numerals checked by Music21 and the scale from Music21; a term 
 After a progression, the model writes a new one in that key. After a chord, the new chord is shown.
 
 **Quotes** (`intent.without_long_quotes`): quoted text of more than 5 words is ignored when reading a message, such as
-FretBot's own answer pasted back. Shorter quotes stay, because they are usually the term asked about. Pasted text with no
+FretBot's own answer pasted back. Shorter quotes stay, because they are usually the term asked about, and so does a quoted list of chords. Pasted text with no
 quote marks is still read.
 
 **Did you mean** (`tutor.guess_questions`): a guitar message no rule can read gets up to 3 buttons built from the words it
@@ -227,7 +227,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 283 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 315 tests, mock mode, no GPU
 ```
 
 The tests cover:

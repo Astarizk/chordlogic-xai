@@ -170,6 +170,8 @@ class SessionMemory:
             st["last"] = dict(st["last"] or {}, concept=list(answer["concept"]), kind="concept")
         elif answer and answer.get("lookup"):  # "How about D?" follows on from the last chord shown
             st["last"] = dict(st["last"] or {}, kind="lookup")
+        elif answer and answer.get("subject"):  # "What is A major?" then "How about G major?" asks the same about G major
+            st["last"] = dict(st["last"] or {}, kind="subject")
         return st["turn_no"]
 
     def note_statements(self, session_id, text, turn):

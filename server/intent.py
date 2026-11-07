@@ -75,15 +75,16 @@ _QUESTION_CLAUSE_RE = re.compile(r"(?:^|[,.;!?]\s*)(?:how|what|why|which|where|w
 _START_RE = re.compile(r"\b(?:start|begin|get started|starting)\b.*\b(?:learn\w*|guitar|playing)\b|"
                        r"\bhow (?:do|can|should) i (?:learn|start|begin)\b|\bwhere (?:do|should) i (?:start|begin)\b",
                        re.I)
-_BEGINNER_RE = re.compile(r"\bteach me\b|\bi'?m (?:a |an )?(?:complete |total |absolute )?(?:beginner|new)\b|"
-                          r"\bi am (?:a |an )?(?:complete |total |absolute )?(?:beginner|new)\b|"
-                          r"\bno (?:prior |previous )?(?:experience|knowledge)\b|\bnever played\b(?: before)?|"
+_BEGINNER_RE = re.compile(r"\bteach me\b|\bi'?m (?:a |an )?(?:complete |total |absolute )?(?:beginner|newbie|new)\b|"
+                          r"\bi am (?:a |an )?(?:complete |total |absolute )?(?:beginner|newbie|new)\b|"
+                          r"\bno (?:\w+ ){0,2}(?:experience|knowledge|background|language)\b|\bnever played\b(?: before)?|"
                           r"\bwhere (?:do|should|can) i start\b|\bhelp me learn\b|"
                           r"\bi (?:don'?t|do not) know anything\b", re.I)
-_FOLLOW_UP_KEY_RE = re.compile(r"^\s*(?:(?:and\s+)?(?:how|what) about|and(?:\s+in)?|in)\b\s*(?:in\s+)?(?:(?:the\s+)?key of\s+)?"
-                               r"([A-Ga-g](?:#|b)?)(m| major| minor| maj| min)?\s*[?.!]*\s*$", re.I)
+_FOLLOW_UP_KEY_RE = re.compile(r"^\s*(?:(?:and\s+)?(?:how|what) about|and(?:\s+in)?|in)\b\s*(?:in\s+)?(?:(?:the\s+)?key of\s+|the\s+)?"
+                               r"([A-Ga-g](?:#|b)?)(m| major| minor| maj| min)?(?:\s+(?:then|instead|please|too))?\s*[?.!]*\s*$",
+                               re.I)
 _LONG_QUOTE_RE = re.compile(r"\"[^\"]*(?:\"|$)")
-MAX_QUOTE_WORDS = 5  # a short quote is usually the term asked about ("what does "Home Chord" mean")
+MAX_QUOTE_WORDS = 5  # a short quote is usually the term asked about ("own place relative to home?" has 5 words)
 _CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*|\bwhat do you mean\b|\bi'?m lost\b|"
                           r"\bexplain (?:that|it) again\b", re.I)
 _GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
@@ -182,7 +183,7 @@ class Request:
 
 
 def normalize(text):
-    return text.replace("♯", "#").replace("♭", "b").replace("–", "-").replace("—", "-").strip()
+    return text.replace("♯", "#").replace("♭", "b").replace("–", "-").replace("—", "-").replace("’", "'").strip()
 
 
 def _key_name(root, acc, mode):
@@ -290,9 +291,13 @@ def _content_words(text):
 
 def without_long_quotes(text):
     """The message without long quoted text, such as FretBot's own answer pasted back. Short quotes stay, because they
-    are usually the term asked about. A message that is nothing but a quote is kept."""
+    are usually the term asked about, and so does a quoted list of chords. A message that is nothing but a quote is kept."""
+    def keep(quote):
+        words = quote.strip('"').replace(",", " ").replace("-", " ").split()
+        return len(words) <= MAX_QUOTE_WORDS or all(tf.CHORD_RE.fullmatch(w) for w in words)
+
     plain = text.replace("“", '"').replace("”", '"')
-    kept = _LONG_QUOTE_RE.sub(lambda m: " " if len(m.group(0).split()) > MAX_QUOTE_WORDS else m.group(0), plain).strip()
+    kept = _LONG_QUOTE_RE.sub(lambda m: m.group(0) if keep(m.group(0)) else " ", plain).strip()
     return kept or plain
 
 
@@ -315,6 +320,11 @@ def read_key_follow_up(text):
     root, mode = found.group(1), (found.group(2) or "").strip().lower()
     key = _key_name(root[0], root[1:], "minor" if mode in ("m", "minor", "min") else "major")
     return key, mode in ("", "m")
+
+
+def asks_for_progression(text, key=None):
+    """"Give me a progression", "Write a song in G": the learner wants a progression written."""
+    return bool(_PROGRESSION_ASK_RE.search(text) or (_BUILD_RE.search(text) and (key or _BUILD_OBJECT_RE.search(text))))
 
 
 def find_chord_group(text):
@@ -383,7 +393,10 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.key, req.key_source = key, "request"
     elif found_key:
         req.key, req.key_source = found_key, "text"
-    if not (task_type or key or is_pure_greeting(t) or on_topic(t, chord_text, keys, chords, req.unsupported)):
+    next_key, maybe_chord = read_key_follow_up(t)
+    # "how about d" has no capital to show it is a chord, so it counts only when there is an answer to follow
+    if not (task_type or key or is_pure_greeting(t) or (next_key and last)
+            or on_topic(t, chord_text, keys, chords, req.unsupported)):
         req.intent = "out_of_scope"
         return req
 
@@ -403,7 +416,6 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     # what the previous answer was, so a follow-up knows what it follows
     last_kind = (last or {}).get("kind") or ("concept" if (last or {}).get("concept") else "progression" if has_last else None)
     last_concept = (last or {}).get("concept") if last_kind == "concept" else None
-    next_key, maybe_chord = read_key_follow_up(t)
     if task_type:
         req.intent = task_type
     elif is_pure_greeting(t) and not chords and not req.key:
@@ -425,7 +437,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.intent, req.concepts, req.follow_up = "concept", list(last_concept), True
     elif not chords and not req.key and not nxt and find_chord_group(t):
         req.intent, req.chord_group = "chord_lookup", find_chord_group(t)
-    elif (_START_RE.search(t) or is_beginner_ask(t)) and not chords and not req.key and not req.concepts:
+    elif (_START_RE.search(t) or is_beginner_ask(t)) and not chords and not req.key and not req.concepts \
+            and not (is_beginner_ask(t) and asks_for_progression(t)):  # "I'm new, give me a progression" gets the progression
         req.intent, req.topic = "help", "start"
     elif _STATEMENT_RE.search(t) and not (nxt or explain or prog_words or lookup or "?" in t
                                           or _QUESTION_CLAUSE_RE.search(t) or _CONFUSED_RE.search(t)):
@@ -454,11 +467,11 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif (explain or _CONFUSED_RE.search(t)) and has_last and not _GENERATE_RE.search(t) \
             and (_THIS_RE.search(t) or not prog_words):
         req.intent, req.uses_last = "progression_explanation", True  # "give me one and explain it" asks for a new one
-    elif _PROGRESSION_ASK_RE.search(t) or (_BUILD_RE.search(t) and (req.key or _BUILD_OBJECT_RE.search(t))):
+    elif asks_for_progression(t, req.key):
         req.intent = "progression_generation"
     elif _CONFUSED_RE.search(t):
         req.topic = "confused"
-    elif (m := _WHAT_TERM_RE.match(t)) and not _NOT_A_TERM_RE.search(m.group(1)) and not req.unsupported:
+    elif (m := _WHAT_TERM_RE.match(t)) and not _NOT_A_TERM_RE.search(m.group(1)) and not req.unsupported and not req.key:
         req.topic, req.term = "unknown_term", m.group(1).strip()
 
     if req.intent == "next_chord" and not chords and has_last:
