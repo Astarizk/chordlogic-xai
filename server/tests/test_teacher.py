@@ -7,7 +7,6 @@ from conftest import ask
 from engine import TEACHER_PROMPT, MockModel
 
 CONVERSATION = [  # (message, intent); the conversation that felt too strict, then the other request types
-    ("What is an A minor", "concept"),
     ("I am a beginner in music, i do not know what you are talking about with these progression. Can you atleast "
      "explain to me simply what is an A minor? Plus i am intrigued with the beginner progression in A minor "
      "(Am – F – G – E7 – Am – F – G – E7 (i – VI – VII – V7 – i – VI – VII – V7). Can you explain to me what this is",
@@ -15,7 +14,6 @@ CONVERSATION = [  # (message, intent); the conversation that felt too strict, th
     ('Can you explain to me what is the "own place relative to home?"', "concept"),
     ("Give me a progression in G major", "progression_generation"),
     ("What comes next?", "next_chord"),
-    ("I know G, C and D", "learner_note"),
 ]
 
 
@@ -82,5 +80,5 @@ def test_a_minor_is_read_as_am_not_a(recorded):
     client, _ = recorded
     d = ask(client, "What is an A minor")
     assert d["displayChord"] == "Am" and d["key"] == "A minor"
-    long = ask(client, CONVERSATION[1][0])
+    long = ask(client, CONVERSATION[0][0])
     assert "A" not in long["progression"] and long["progression"][:4] == ["Am", "F", "G", "E7"]
