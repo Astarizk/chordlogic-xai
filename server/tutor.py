@@ -729,9 +729,13 @@ def closing(intent, out):
     later = [c for c in opens + barres if c not in start]
     step += f", then add {ap._join(later)} when you're comfortable." if later else ", and switch slowly between them." \
         if len(start) > 1 else ", and take your time with it."
-    if barres:
-        verb = "is a barre chord" if len(barres) == 1 else "are barre chords"
-        step += f" {ap._join(barres)} {verb}, so go easy on your hand."
+    full_barres = [c for c in barres if c not in gc.EASIER]
+    if full_barres:
+        verb = "is a barre chord" if len(full_barres) == 1 else "are barre chords"
+        step += f" {ap._join(full_barres)} {verb}, so go easy on your hand."
+    for chord in barres:
+        if chord in gc.EASIER:  # the dictionary has a beginner shape of this one, so the learner should hear about it
+            step += f" {chord} has an easy version ({spell_frets(gc.shape(chord)['frets'])}), so start there."
     return step
 
 

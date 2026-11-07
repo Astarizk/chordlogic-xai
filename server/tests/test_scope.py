@@ -877,3 +877,16 @@ def test_cadence_has_a_glossary_answer_with_no_model(counted):
 @pytest.mark.parametrize("key,expected", [("A major", "goes from E (V) to A (I)"), ("E minor", "goes from B (V) to Em (i)")])
 def test_cadence_follows_a_new_key(counted, key, expected):
     assert expected in after(counted, "what is a cadence", f"how about {key}")["text"]
+
+
+# ---- the easy F
+
+def test_the_closing_points_to_the_easy_f_not_the_full_barre():
+    last = tutor.closing("progression_generation", {"progression": ["C", "F", "G"]})
+    assert last.endswith("F has an easy version (x x 3 2 1 1), so start there.")
+    assert "barre" not in last
+
+
+def test_the_closing_still_warns_about_a_real_barre_chord():
+    last = tutor.closing("progression_generation", {"progression": ["F", "Bm", "G"]})
+    assert "Bm is a barre chord, so go easy on your hand." in last and "F has an easy version" in last
