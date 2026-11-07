@@ -1,0 +1,441 @@
+[
+ {
+  "q": "please teach me",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "report_topic": "start",
+  "server_ms": {
+   "total": 4.4,
+   "model": 0.0,
+   "memory_read": 0.29,
+   "memory_write": 1.53
+  }
+ },
+ {
+  "q": "I'm new",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "report_topic": "start",
+  "server_ms": {
+   "total": 1.6,
+   "model": 0.0,
+   "memory_read": 0.23,
+   "memory_write": 0.85
+  }
+ },
+ {
+  "q": "never played before",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "report_topic": "start",
+  "server_ms": {
+   "total": 1.6,
+   "model": 0.0,
+   "memory_read": 0.2,
+   "memory_write": 0.95
+  }
+ },
+ {
+  "q": "I have no knowledge in guitar",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "report_topic": "start",
+  "server_ms": {
+   "total": 1.8,
+   "model": 0.0,
+   "memory_read": 0.3,
+   "memory_write": 0.93
+  }
+ },
+ {
+  "q": "give me a progression in G major with Roman numerals",
+  "sec": 55.4,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "chord": "G",
+  "prog": [
+   "G",
+   "Am",
+   "G",
+   "Am",
+   "Gmaj7",
+   "C",
+   "D"
+  ],
+  "nums": [
+   "I",
+   "ii",
+   "I",
+   "ii",
+   "Imaj7",
+   "IV",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – Am – G – Am – Gmaj7 – C – D (I – ii – I – ii – Imaj7 – IV – V)\n\nMusicians use Roman numerals to number chords by the scale step they are built on. In G major, I is the G chord, built on the first note of the scale; upper-case means it is a major chord. In this progression, it is the tonic, the home chord where the music feels at rest. Am and C move the music away from home. Gmaj7 is Imaj7, the tonic, the chord that feels like home. D is V, the dominant, it builds tension that pulls back to I. Overall, the progression tends to feel wistful and longing.\n\nWant to try it? Start with G and Am, then add Gmaj7, C and D when you're comfortable.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 55398.5,
+   "model": 55394.1,
+   "memory_read": 0.38,
+   "memory_write": 2.23
+  }
+ },
+ {
+  "q": "how about A major",
+  "sec": 44.9,
+  "intent": "progression_generation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "chord": "F#m",
+  "prog": [
+   "F#m",
+   "A",
+   "E",
+   "A",
+   "F#m",
+   "E",
+   "A",
+   "E"
+  ],
+  "nums": [
+   "vi",
+   "I",
+   "V",
+   "I",
+   "vi",
+   "V",
+   "I",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in A major!\n\nChords: F#m – A – E – A – F#m – E – A – E (vi – I – V – I – vi – V – I – V)\n\nEach chord in this A major progression plays a part in a small story of rest and movement. F#m brings in a different color as vi: the relative minor, a softer and sadder partner of the home chord. A is I, the home chord your ear keeps wanting to return to. E plays the V role: it builds tension that wants to resolve home. The overall effect tends to sound wistful and longing. Practice tip: start with the open shapes A and E, then work on the barre chord F#m.\n\nWant to try it? Start with A and E, then add F#m when you're comfortable. F#m is a barre chord, so go easy on your hand.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 44915.0,
+   "model": 44909.3,
+   "memory_read": 0.25,
+   "memory_write": 3.36
+  }
+ },
+ {
+  "q": "what about E minor",
+  "sec": 50.3,
+  "intent": "progression_generation",
+  "key": "E minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 1,
+  "chord": "Em",
+  "prog": [
+   "Em",
+   "G",
+   "Am",
+   "Em",
+   "Bm",
+   "Cmaj7",
+   "D"
+  ],
+  "nums": [
+   "i",
+   "III",
+   "iv",
+   "i",
+   "v",
+   "VImaj7",
+   "VII"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in E minor!\n\nChords: Em – G – Am – Em – Bm – Cmaj7 – D (i – III – iv – i – v – VImaj7 – VII)\n\nHere is what each chord does in E minor. Em is i, the home chord your ear keeps wanting to return to. G, Cmaj7 and D fill in the progression with colors from the key. Bm is the v chord, the one that makes you expect a return home. This combination usually gives a wistful and longing mood. Practice tip: start with the open shapes Em, G, Cmaj7 and D, then work on the barre chord Bm.\n\nWant to try it? Start with Em and G, then add Am, Cmaj7, D and Bm when you're comfortable. Bm is a barre chord, so go easy on your hand.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 50253.9,
+   "model": 50246.6,
+   "memory_read": 0.24,
+   "memory_write": 4.92
+  }
+ },
+ {
+  "q": "what does \"C major is its own place relative to home?\" mean",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "I don't know \"mean\" yet, and I don't want to guess. Here are some words I can explain: home chord, key, open chord and barre chord. Try asking \"What is a home chord?\"",
+  "report_topic": "unknown_term",
+  "server_ms": {
+   "total": 3.9,
+   "model": 0.0,
+   "memory_read": 0.25,
+   "memory_write": 1.54
+  }
+ },
+ {
+  "q": "chrod thingy for the sad one",
+  "sec": 0.0,
+  "intent": "out_of_scope",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and beginner music theory. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "report_topic": null,
+  "server_ms": {
+   "total": 4.0,
+   "model": 0.0,
+   "memory_read": 0.29,
+   "memory_write": 1.69
+  }
+ },
+ {
+  "q": "what is Pokemon",
+  "sec": 0.0,
+  "intent": "out_of_scope",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and beginner music theory. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "report_topic": null,
+  "server_ms": {
+   "total": 1.9,
+   "model": 0.0,
+   "memory_read": 0.47,
+   "memory_write": 0.9
+  }
+ },
+ {
+  "q": "hi",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Hi! I'm FretBot, your guitar buddy. I'm here to help you learn acoustic guitar chords, one small step at a time. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "report_topic": null,
+  "server_ms": {
+   "total": 0.9,
+   "model": 0.0,
+   "memory_read": 0.16,
+   "memory_write": 0.5
+  }
+ },
+ {
+  "q": "easy F chord",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": "F",
+  "prog": [
+   "F"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is F (F major). This is the easy F, a good first version for beginners. Your first finger lies across the two thinnest strings at fret 1.\n\nFrom the thickest string to the thinnest, play: x x 3 2 1 1\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nWhen this feels easy, try the full barre F: 1 3 3 2 1 1\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with Bb, C and Dm.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 1.1,
+   "model": 0.0,
+   "memory_read": 0.14,
+   "memory_write": 0.56
+  }
+ },
+ {
+  "q": "how to play D",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": "D",
+  "prog": [
+   "D"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is D (D major). It's an open chord, so some strings ring without a finger on them.\n\nFrom the thickest string to the thinnest, play: x x 0 2 3 2\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with G, A and Bm.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 2.8,
+   "model": 0.1,
+   "memory_read": 0.39,
+   "memory_write": 1.5
+  }
+ },
+ {
+  "q": "role of D in a D to E progression",
+  "sec": 27.3,
+  "intent": "progression_explanation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "chord": "D",
+  "prog": [
+   "D",
+   "E"
+  ],
+  "nums": [
+   "IV",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Good question! Let's see what D does in D – E.\n\nChords: D – E (IV – V)\n\nD (IV in A major) is the subdominant, it moves the music away from home. Listen for how it moves on to E. E is the V chord, the one that makes you expect a return home. This combination usually gives a wistful and calm mood. No barre chords are needed here, which makes it a great first progression to practice. Next, practice playing D and E together.\n\n(You did not name a key, so I read these chords in A major.)\n\nWant to try it? Start with D and E, and switch slowly between them.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 27305.9,
+   "model": 27301.6,
+   "memory_read": 0.24,
+   "memory_write": 1.88
+  }
+ },
+ {
+  "q": "examples of barre chords",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": "F",
+  "prog": [
+   "F",
+   "Bm",
+   "F#m",
+   "Bb",
+   "Cm"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here are some barre chords, where one finger presses more than one string:\n\n- F (the easy version): x x 3 2 1 1\n- Bm: x 2 4 4 3 2\n- F#m: 2 4 4 2 2 2\n- Bb: x 1 3 3 3 1\n- Cm: x 3 5 5 4 3\n\n(from the thickest string to the thinnest: x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: Barre chords take practice, so start with the easy F and go slowly. Tap a chord below, or ask me \"Show me F\" to see it on the fretboard.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 4.3,
+   "model": 0.0,
+   "memory_read": 0.36,
+   "memory_write": 1.69
+  }
+ },
+ {
+  "q": "what is a cadence",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "chord": null,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "I don't know \"cadence\" yet, and I don't want to guess. Here are some words I can explain: home chord, key, open chord and barre chord. Try asking \"What is a home chord?\"",
+  "report_topic": "unknown_term",
+  "server_ms": {
+   "total": 1.7,
+   "model": 0.0,
+   "memory_read": 0.28,
+   "memory_write": 0.82
+  }
+ },
+ {
+  "q": "give me a happy progression for a beginner",
+  "sec": 46.5,
+  "intent": "progression_generation",
+  "key": "C major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "chord": "C",
+  "prog": [
+   "C",
+   "Am",
+   "F",
+   "C",
+   "Am",
+   "F",
+   "G"
+  ],
+  "nums": [
+   "I",
+   "vi",
+   "IV",
+   "I",
+   "vi",
+   "IV",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in C major!\n\nChords: C – Am – F – C – Am – F – G (I – vi – IV – I – vi – IV – V)\n\nEach chord in this C major progression plays a part in a small story of rest and movement. C is I, the home chord your ear keeps wanting to return to. The vi chord here is Am: the relative minor, a softer and sadder partner of the home chord. F is IV, the subdominant, it moves the music away from home. When G (V) arrives, the music wants to move back home. The result often sounds wistful and longing. Practice tip: start with the open shapes C, Am and G, then work on the barre chord F.\n\n(You did not name a key, so I used C major.)\n\nWant to try it? Start with C and Am, then add G and F when you're comfortable. F is a barre chord, so go easy on your hand.",
+  "report_topic": null,
+  "server_ms": {
+   "total": 46457.1,
+   "model": 46452.2,
+   "memory_read": 0.35,
+   "memory_write": 2.27
+  }
+ }
+]
