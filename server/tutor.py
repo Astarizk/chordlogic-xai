@@ -8,7 +8,9 @@ program writes the rest with no model call, including FretBot's opening and clos
 closing()), which use only computed facts; the "explanation" field stays the model's alone.
   progression_generation   app_pipeline.answer_questions: the evaluated two-step pipeline; the chord-list step keeps
                            the training prompt, the explanation step is the teacher's. With named chords it is
-                           generate_around(): the model must use them, or the program builds a progression around them
+                           generate_around(): the model must use them, or the program builds a progression around them.
+                           Seventh chords become plain chords before the checks (plain_chords()), and a mood the learner
+                           names gets one sentence from the program (use_asked_mood())
   progression_explanation  the teacher explains the learner's progression
   next_chord               the Stage 1 next-chord question (JSON up to the chord, greedy, as in the next-chord test);
                            Music21 + the dictionary check the chord; then the teacher explains it
@@ -35,8 +37,8 @@ import music21_guard as m21g
 import theory_facts as tf
 from engine import TEACHER_PROMPT
 from glossary import GLOSSARY, suggestions_for
-from intent import (MOOD_WORDS, find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords, read_request,
-                    without_long_quotes)
+from intent import (MOOD_WORDS, find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords,
+                    read_request, without_long_quotes)
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
