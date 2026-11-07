@@ -35,7 +35,7 @@ import music21_guard as m21g
 import theory_facts as tf
 from engine import TEACHER_PROMPT
 from glossary import GLOSSARY, suggestions_for
-from intent import (find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords, read_request,
+from intent import (MOOD_WORDS, find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords, read_request,
                     without_long_quotes)
 from memory import new_session_id
 
@@ -110,6 +110,10 @@ _NEGATED_RE = re.compile(r"\b(?:no|not|without|never|none|neither|don'?t|doesn'?
 _CAPO_FACT_RE = re.compile(r"\bcapos? (?:is|lets|raises|allows|clamps)\b", re.I)
 _ASKS_ROLE_RE = re.compile(r"\bdo(?:es)?\b.*\bdo\b|\bwhat(?:'s| is) it for\b|\bjob\b|\bpurpose\b|\brole\b", re.I)
 _ASKS_SEVENTHS_RE = re.compile(r"\bsevenths?\b|\b7ths?\b|\b7 chords?\b|\b(?:maj|min|m)7\b", re.I)
+# The model's own sentence about the mood of the whole progression: a mood word and a word about the whole.
+_MOOD_CLAIM_RE = re.compile(r"\b(?:wistful|longing|bright|lively|hopeful|calm|tense|dark|sad|happy|mournful|melanchol\w*|"
+                            r"sorrowful|uplifting|cheerful|joyful|moody|nostalgic|gloomy|peaceful|dreamy)\b", re.I)
+_WHOLE_RE = re.compile(r"\b(?:overall|result|combination|effect|together|progression|mood|tends?|come across)\b", re.I)
 _TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape"}
 MIN_SENTENCES_LEFT = 2
 
@@ -373,6 +377,8 @@ def generate_around(req, model, user_text, **rest):
     retries += max(0, len(rejected) + (source == "model") - 1)
     report = dict(report, checks=CHECKS, progression={"source": source, "must_include": required, "rejected": rejected,
                                                       "model_tries": len(rejected) + (source == "model")})
+    text, mood_note = use_asked_mood(req, key, prog, text, report)
+    note = mood_note + note
     report["schema_errors"] = ap.schema_errors(ap.app_answer(key, prog, text, status, retries, report))
     return {"status": status, "key": key, "progression": prog, "roman_numerals": m21g.roman_numerals(prog, key),
             "explanation": text, "text": text, "note": note, "retry_count": retries, "report": report}
@@ -404,6 +410,48 @@ def simplify_written_chords(text, originals):
     return " " + json.dumps(plain_chords(prog)) + "]".join(text.split("]")[1:])
 
 
+def related_key(key):
+    """The relative key from the theory code: E minor for G major, G major for E minor."""
+    chords = tf.key_chord_names(key, tf.KEY_CHORDS)
+    numerals = dict(zip(m21g.roman_numerals(chords, key), chords))
+    return chord_key(numerals["vi" if key.endswith("major") else "III"])
+
+
+def mood_sentence(mood, key):
+    """FretBot's sentence about the mood the learner asked for. A key's mode is only a rough guide, so it says "usually"."""
+    is_minor = key.endswith("minor")
+    wants_sad = MOOD_WORDS[mood] == "sad"
+    kind = (f"{key} is a minor key, which usually sounds softer and sadder" if is_minor
+            else f"{key} is a major key, which usually sounds bright and happy")
+    if is_minor == wants_sad:
+        return f"You asked for something {mood}. {kind}, so it fits."
+    better = "sadder" if wants_sad else "brighter"
+    return f"You asked for something {mood}, but {kind}. For a {better} sound, try {related_key(key)}."
+
+
+def drop_mood_sentences(text, question_input, key, prog):
+    """Removes the model's sentence about the overall mood, the way drop_wrong_tips removes a wrong tip. The rest must
+    pass every check and still explain something; otherwise the answer stays unchanged."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    dropped = [s for s in sentences if _MOOD_CLAIM_RE.search(s) and _WHOLE_RE.search(s)]
+    keep = [s for s in sentences if s not in dropped]
+    remaining = " ".join(keep)
+    if not dropped or len(keep) < MIN_SENTENCES_LEFT or all_problems(remaining, question_input, key, prog):
+        return text, []
+    return remaining, dropped
+
+
+def use_asked_mood(req, key, prog, text, report):
+    """(explanation, note) for a request that names a mood: the model's own mood sentence out, FretBot's sentence in."""
+    if not req.mood:
+        return text, ""
+    question_input = tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}")
+    text, dropped = drop_mood_sentences(text, question_input, key, prog)
+    sentence = mood_sentence(req.mood, key)
+    report["mood"] = {"asked": req.mood, "sentence": sentence, "dropped": dropped}
+    return text, f"\n\n{sentence}"
+
+
 def do_generation(req, model, memory_records, user_text, **rest):
     if req.must_include:
         return generate_around(req, model, user_text, memory_records=memory_records, **rest)
@@ -414,8 +462,9 @@ def do_generation(req, model, memory_records, user_text, **rest):
             if k:
                 key, req.key_source = k, "memory"
                 break
-    if not key:
-        key, req.key_source, note = "C major", "default", "\n\n(You did not name a key, so I used C major.)"
+    if not key:  # a sad request should not start in a bright key
+        key = "A minor" if req.mood and MOOD_WORDS[req.mood] == "sad" else "C major"
+        req.key_source, note = "default", f"\n\n(You did not name a key, so I used {key}.)"
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
     keep_sevenths, originals = bool(_ASKS_SEVENTHS_RE.search(user_text)), []
     if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
@@ -457,9 +506,11 @@ def do_generation(req, model, memory_records, user_text, **rest):
     for shown, written in originals:
         if shown == prog:
             report["plain_chords"] = {"model_wrote": written, "shown": shown}
-    text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{answer['explanation']}{note}"
+    explanation, mood_note = use_asked_mood(req, key, prog, answer["explanation"], report)
+    note = mood_note + note
+    text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{explanation}{note}"
     return {"status": answer["status"], "key": key, "progression": prog, "roman_numerals": nums,
-            "explanation": answer["explanation"], "text": text, "note": note, "retry_count": answer["retry_count"],
+            "explanation": explanation, "text": text, "note": note, "retry_count": answer["retry_count"],
             "report": report}
 
 
