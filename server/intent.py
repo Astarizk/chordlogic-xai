@@ -291,14 +291,15 @@ def _content_words(text):
 
 def without_long_quotes(text):
     """The message without long quoted text, such as FretBot's own answer pasted back. Short quotes stay, because they
-    are usually the term asked about, and so does a quoted list of chords. A message that is nothing but a quote is kept."""
+    are usually the term asked about, and so does a quoted list of chords. If nothing useful is left without the quote
+    ("what does ... mean"), the quote is the question, so it is read after all."""
     def keep(quote):
         words = quote.strip('"').replace(",", " ").replace("-", " ").split()
         return len(words) <= MAX_QUOTE_WORDS or all(tf.CHORD_RE.fullmatch(w) for w in words)
 
     plain = text.replace("“", '"').replace("”", '"')
     kept = _LONG_QUOTE_RE.sub(lambda m: m.group(0) if keep(m.group(0)) else " ", plain).strip()
-    return kept or plain
+    return kept if _content_words(kept) else plain
 
 
 def is_beginner_ask(text):

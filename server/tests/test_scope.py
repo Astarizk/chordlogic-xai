@@ -811,3 +811,17 @@ def test_a_key_follow_up_gives_the_model_the_whole_request(client, monkeypatch):
     monkeypatch.setattr(tutor.Guarded, "explanation", spy)
     after(client, "give me a beginner chord progression in G major", "how about A major")
     assert asked[-1] == "Give me a beginner chord progression in A major and explain it."
+
+
+# ---- a long quote that is the question itself
+
+def test_a_long_quote_is_read_when_nothing_else_is_left(counted):
+    d = ask(counted, 'what does "C major is its own place relative to home?" mean')
+    assert d["intent"] == "concept" and d["key"] == "C major"
+    assert d["validation_report"]["concept"] == ["home"]
+    assert "In C major, the home chord is C." in d["text"]
+
+
+def test_a_long_quote_is_still_ignored_when_there_is_a_real_question(counted):
+    d = ask(counted, 'you said "In C major, I is C, IV is F, V is G and vi is Am." what is the C major')
+    assert d["intent"] == "concept" and d["displayChord"] == "C"
