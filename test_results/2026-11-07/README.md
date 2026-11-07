@@ -10,8 +10,8 @@ All files came from POST /api/generate on the real model: Llama 3.2 3B with the 
 | File | Commit | What it holds |
 |---|---|---|
 | `live_round1_be7623d.json` | be7623d | 23 answers: first check of the beginner phrases, new-key follow-ups, quotes and "Did you mean" |
-| `live_round2_f744685.json` | f744685 | 28 answers: the same messages again, plus two more cases, after the review fixes |
-| `live_round3_f744685.json` | f744685 | 21 answers: a second list of messages, which found the long-quote and "chrod" misses |
+| `live_round2_f744685.json` | f744685 | 27 answers: the same messages again, plus two more cases, after the review fixes |
+| `live_round3_f744685.json` | f744685 | 17 answers: a second list of messages, which found the long-quote and "chrod" misses |
 | `live_round4_fixes.json` | 757d1bc | 33 answers: the long quote, misspellings, cadence, easy F, plain chords, mood, and a regression pass |
 | `live_round4_safe_default.json` | 757d1bc | 10 answers: "give me a progression in X": G major 3 times, then C, G, D, A and E major, A minor and E minor |
 
