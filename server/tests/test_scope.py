@@ -799,3 +799,15 @@ def test_every_message_of_the_round_in_order(counted, first, second, check):
     sid = ask(counted, "hello")["session_id"]
     ask(counted, first, sid)
     assert check in ask(counted, second, sid)["text"]
+
+
+def test_a_key_follow_up_gives_the_model_the_whole_request(client, monkeypatch):
+    asked, real = [], tutor.Guarded.explanation
+
+    def spy(self, question, system=None):
+        asked.append(question["instruction"])
+        return real(self, question, system)
+
+    monkeypatch.setattr(tutor.Guarded, "explanation", spy)
+    after(client, "give me a beginner chord progression in G major", "how about A major")
+    assert asked[-1] == "Give me a beginner chord progression in A major and explain it."

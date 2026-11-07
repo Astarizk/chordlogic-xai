@@ -387,6 +387,8 @@ def do_generation(req, model, memory_records, user_text, **rest):
     if not key:
         key, req.key_source, note = "C major", "default", "\n\n(You did not name a key, so I used C major.)"
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
+    if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
+        user_text = GENERATION_INSTRUCTION.format(key=key)
 
     def write_progressions(questions, prefixes, attempt):
         return [model.progression(q, p) for q, p in zip(questions, prefixes)]
