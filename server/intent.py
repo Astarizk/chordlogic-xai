@@ -92,6 +92,11 @@ SPELL_WORDS = ("chord", "chords", "guitar", "guitars", "progression", "progressi
 MIN_SPELL_LETTERS = 5
 # Real words one letter away from those, so "do my chores" is not read as a guitar question.
 REAL_WORDS = frozenset("chore chores chard chards barge barges barrel barrels barred barren barry barrie barra".split())
+# Mood words a learner may ask for. Each one is read as bright or sad, the only difference the key can show.
+MOOD_WORDS = {**dict.fromkeys(("happy", "bright", "cheerful", "joyful", "upbeat", "hopeful", "uplifting"), "bright"),
+              **dict.fromkeys(("sad", "melancholic", "melancholy", "gloomy", "dark", "sorrowful", "mournful", "somber",
+                               "sombre", "depressing", "heartbroken"), "sad")}
+_MOOD_RE = re.compile(rf"\b({'|'.join(MOOD_WORDS)})\b", re.I)
 _CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*|\bwhat do you mean\b|\bi'?m lost\b|"
                           r"\bexplain (?:that|it) again\b", re.I)
 _GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
@@ -188,6 +193,7 @@ class Request:
     term: str | None = None             # the word FretBot does not know ("What is a tritone?")
     follow_up: bool = False             # "What does it do?": the concept of the previous answer
     key_follow_up: bool = False         # "How about A major?": the same concept in another key
+    mood: str | None = None             # "a happy progression": the mood word, read on the progression route only
 
 
 def normalize(text):
@@ -525,4 +531,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         if not req.key:
             req.key, req.key_source = last.get("key"), "session"
     req.chords = chords
+    if req.intent == "progression_generation":
+        found = _MOOD_RE.search(t)
+        req.mood = found.group(1).lower() if found else None
     return req

@@ -934,3 +934,72 @@ def test_a_learner_who_asks_for_sevenths_keeps_them(client, monkeypatch, message
 def test_chords_the_learner_names_stay_as_they_are(client):
     assert ask(client, "explain Gmaj7 Em7 Cmaj7 D7 in G major")["progression"] == ["Gmaj7", "Em7", "Cmaj7", "D7"]
     assert "D7" in ask(client, "give me a progression with D7 and G in G major")["progression"]
+
+
+# ---- the mood the learner asks for
+
+@pytest.mark.parametrize("mood,key,expected", [
+    ("happy", "G major", "You asked for something happy. G major is a major key, which usually sounds bright and happy, so it fits."),
+    ("sad", "E minor", "You asked for something sad. E minor is a minor key, which usually sounds softer and sadder, so it fits."),
+    ("sad", "G major", "You asked for something sad, but G major is a major key, which usually sounds bright and happy. For a sadder sound, try E minor."),
+    ("happy", "E minor", "You asked for something happy, but E minor is a minor key, which usually sounds softer and sadder. For a brighter sound, try G major."),
+])
+def test_the_mood_sentence(mood, key, expected):
+    assert tutor.mood_sentence(mood, key) == expected
+
+
+@pytest.mark.parametrize("key", [f"{t} major" for t in ("C", "G", "D", "A", "E", "F", "Bb", "Eb")] +
+                         [f"{t} minor" for t in ("A", "E", "B", "D", "G", "C")])
+def test_the_related_key_is_right_in_every_key(key):
+    other = tutor.related_key(key)
+    assert other.split()[1] != key.split()[1] and tutor.related_key(other).split()[0] == key.split()[0]
+
+
+def test_a_sad_request_with_no_key_uses_a_minor(client):
+    d = ask(client, "give me a sad progression")
+    assert d["key"] == "A minor" and "(You did not name a key, so I used A minor.)" in d["text"]
+    assert "You asked for something sad. A minor is a minor key" in d["text"]
+
+
+def test_a_happy_request_with_no_key_stays_in_c_major(client):
+    d = ask(client, "give me a happy progression for a beginner")
+    assert d["key"] == "C major" and "You asked for something happy. C major is a major key" in d["text"]
+
+
+def test_a_named_key_that_does_not_fit_says_so(client):
+    d = ask(client, "give me a sad progression in G major")
+    assert d["key"] == "G major" and "For a sadder sound, try E minor." in d["text"]
+
+
+def test_no_mood_named_means_no_mood_sentence(client):
+    d = ask(client, "give me a beginner chord progression in G major")
+    assert "You asked for" not in d["text"] and "mood" not in d["validation_report"]
+
+
+def test_a_mood_word_off_the_progression_route_is_not_read(client):
+    import intent
+    assert intent.read_request("why does G D Em C sound sad in G major").mood is None
+
+
+def test_the_model_mood_sentence_is_removed_and_the_rest_stays(client, monkeypatch):
+    import engine
+    real = engine.MockModel.explanation
+
+    def with_mood(self, question, context="", system=None, plain_text=False):
+        return real(self, question, context, system, plain_text) + " The overall effect tends to sound wistful and longing."
+
+    monkeypatch.setattr(engine.MockModel, "explanation", with_mood)
+    d = ask(client, "give me a happy progression in G major")
+    assert "wistful" not in d["text"] and "You asked for something happy" in d["text"]
+    assert d["validation_report"]["mood"]["dropped"] == ["The overall effect tends to sound wistful and longing."]
+    assert "wistful" in ask(client, "give me a progression in G major")["text"]
+
+
+def test_a_named_chords_request_also_uses_the_mood(client):
+    d = ask(client, "give me a happy progression with D and E")
+    assert "You asked for something happy." in d["text"]
+
+
+@pytest.mark.parametrize("text", ["A softer and sadder partner of the home chord is Em.", "Am adds color as vi."])
+def test_a_sentence_about_one_chord_is_not_a_mood_sentence(text):
+    assert not (tutor._MOOD_CLAIM_RE.search(text) and tutor._WHOLE_RE.search(text))
