@@ -890,3 +890,47 @@ def test_the_closing_points_to_the_easy_f_not_the_full_barre():
 def test_the_closing_still_warns_about_a_real_barre_chord():
     last = tutor.closing("progression_generation", {"progression": ["F", "Bm", "G"]})
     assert "Bm is a barre chord, so go easy on your hand." in last and "F has an easy version" in last
+
+
+# ---- plain chords for a beginner
+
+@pytest.mark.parametrize("before,after_", [
+    (["Gmaj7", "Em7", "C", "D7"], ["G", "Em", "C", "D"]),
+    (["G", "Gmaj7", "C", "D", "D7", "G"], ["G", "C", "D", "G"]),
+    (["G/B", "C", "D"], ["G/B", "C", "D"]),
+])
+def test_plain_chords(before, after_):
+    assert tutor.plain_chords(before) == after_
+
+
+def write_chords(monkeypatch, chords):
+    import engine
+    monkeypatch.setattr(engine.MockModel, "progression", lambda self, q, p, context="": " " + __import__("json").dumps(chords) + ', "x": 1}')
+
+
+def test_a_beginner_gets_plain_chords_and_the_explanation_matches(client, monkeypatch):
+    write_chords(monkeypatch, ["Gmaj7", "Em7", "G", "Cmaj7", "D7", "Gmaj7"])
+    d = ask(client, "give me a beginner chord progression in G major")
+    assert d["progression"] == ["G", "Em", "G", "C", "D", "G"] and d["roman_numerals"] == ["I", "vi", "I", "IV", "V", "I"]
+    assert "maj7" not in d["text"] and "D7" not in d["text"]
+    assert d["validation_report"]["plain_chords"]["model_wrote"] == ["Gmaj7", "Em7", "G", "Cmaj7", "D7", "Gmaj7"]
+    assert not d["safe_default_triggered"]
+
+
+def test_too_few_chords_left_is_rejected_by_the_usual_check(client, monkeypatch):
+    write_chords(monkeypatch, ["G", "Cmaj7", "G", "C7", "G"])
+    d = ask(client, "give me a beginner chord progression in G major")
+    assert d["validation_report"]["progression"]["source"] == "fallback"
+    assert all("fewer than" in str(why) for why in d["validation_report"]["progression"]["rejected"])
+
+
+@pytest.mark.parametrize("message", ["give me a progression with seventh chords in G major",
+                                     "give me a progression in G major with 7th chords"])
+def test_a_learner_who_asks_for_sevenths_keeps_them(client, monkeypatch, message):
+    write_chords(monkeypatch, ["Gmaj7", "Em7", "Cmaj7", "D7"])
+    assert ask(client, message)["progression"] == ["Gmaj7", "Em7", "Cmaj7", "D7"]
+
+
+def test_chords_the_learner_names_stay_as_they_are(client):
+    assert ask(client, "explain Gmaj7 Em7 Cmaj7 D7 in G major")["progression"] == ["Gmaj7", "Em7", "Cmaj7", "D7"]
+    assert "D7" in ask(client, "give me a progression with D7 and G in G major")["progression"]
