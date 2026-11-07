@@ -85,6 +85,13 @@ _FOLLOW_UP_KEY_RE = re.compile(r"^\s*(?:(?:and\s+)?(?:how|what) about|and(?:\s+i
                                re.I)
 _LONG_QUOTE_RE = re.compile(r"\"[^\"]*(?:\"|$)")
 MAX_QUOTE_WORDS = 5  # a short quote is usually the term asked about ("own place relative to home?" has 5 words)
+# Long guitar words a learner may mistype. Words like scale, finger and major stay out: too many real words are one
+# letter away from them (stale, singer, mayor).
+SPELL_WORDS = ("chord", "chords", "guitar", "guitars", "progression", "progressions", "barre", "fretboard", "strumming",
+               "arpeggio", "tablature", "pentatonic")
+MIN_SPELL_LETTERS = 5
+# Real words one letter away from those, so "do my chores" is not read as a guitar question.
+REAL_WORDS = frozenset("chore chores chard chards barge barges barrel barrels barred barren barry barrie barra".split())
 _CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*|\bwhat do you mean\b|\bi'?m lost\b|"
                           r"\bexplain (?:that|it) again\b", re.I)
 _GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
@@ -289,6 +296,27 @@ def _content_words(text):
     return [w for w in re.findall(r"[a-z']+", text.lower().replace("'", "")) if w not in _FILLER_WORDS]
 
 
+def one_letter_off(word, target):
+    """True if the word is the target with one letter changed, missing or extra, or two neighbours swapped."""
+    if word == target or abs(len(word) - len(target)) > 1:
+        return False
+    if len(word) == len(target):
+        wrong = [i for i in range(len(word)) if word[i] != target[i]]
+        return len(wrong) == 1 or (len(wrong) == 2 and wrong[1] == wrong[0] + 1
+                                   and word[wrong[0]] == target[wrong[1]] and word[wrong[1]] == target[wrong[0]])
+    short, long = sorted((word, target), key=len)
+    return any(long[:i] + long[i + 1:] == short for i in range(len(long)))
+
+
+def misspelled_music_words(text):
+    """The guitar words a message seems to mistype: "chrod" -> ["chord"]. Words under 5 letters are too easy to confuse."""
+    found = []
+    for word in re.findall(r"[a-z]+", text.lower()):
+        if len(word) >= MIN_SPELL_LETTERS and word not in REAL_WORDS and word not in SPELL_WORDS:
+            found += [target for target in SPELL_WORDS if one_letter_off(word, target)]
+    return list(dict.fromkeys(found))
+
+
 def without_long_quotes(text):
     """The message without long quoted text, such as FretBot's own answer pasted back. Short quotes stay, because they
     are usually the term asked about, and so does a quoted list of chords. If nothing useful is left without the quote
@@ -351,6 +379,8 @@ def on_topic(text, chord_text, keys, chords, unsupported):
     """The scope check: True if the message is about guitar, chords or music theory. A key name alone does not count
     when other words are left ("the best Pokemon in C major"). Short follow-ups such as "What comes next?" count."""
     if chords or unsupported or _MUSIC_RE.search(chord_text) or _NUMERAL_SEQ_RE.search(chord_text):
+        return True
+    if misspelled_music_words(chord_text):
         return True
     if find_subject(text)[0]:  # "What is the C major?"
         return True
@@ -473,7 +503,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.intent = "progression_generation"
     elif _CONFUSED_RE.search(t):
         req.topic = "confused"
-    elif (m := _WHAT_TERM_RE.match(t)) and not _NOT_A_TERM_RE.search(m.group(1)) and not req.unsupported and not req.key:
+    elif (m := _WHAT_TERM_RE.match(t)) and not _NOT_A_TERM_RE.search(m.group(1)) and not req.unsupported and not req.key \
+            and not misspelled_music_words(t):
         req.topic, req.term = "unknown_term", m.group(1).strip()
 
     if req.intent == "next_chord" and not chords and has_last:
