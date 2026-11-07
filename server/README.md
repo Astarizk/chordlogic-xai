@@ -187,6 +187,19 @@ After a progression, the model writes a new one in that key. After a chord, the 
 FretBot's own answer pasted back. Shorter quotes stay, because they are usually the term asked about, and so does a quoted list of chords. Pasted text with no
 quote marks is still read.
 
+**Plain chords** (`tutor.plain_chords`): on the live route, the model's seventh chords become plain chords (Gmaj7 to G,
+D7 to D, Em7 to Em) before the checks and the explanation, and neighbours that become the same chord are merged. The report
+keeps what the model wrote (`plain_chords`). A learner who asks for sevenths, names chords or gives a progression keeps them.
+The evaluated pipeline (`app_pipeline.py`) is unchanged, so the paper's results measured the model's own chords.
+
+**Mood** (`intent.MOOD_WORDS`, `tutor.use_asked_mood`): on the progression route, a mood word replaces the model's sentence
+about the overall mood with one sentence from the program. It compares the mood with the key's major or minor mode, says
+"usually", and suggests the relative key if they do not fit. A sad request with no key uses A minor. This is a rule, not
+something the model learned, and the mode of a key is only a rough guide to how a progression sounds.
+
+**Misspellings** (`intent.misspelled_music_words`): one wrong letter in a long guitar word ("chrod") counts as that word and
+gets "Did you mean", unless it is a real word listed in `REAL_WORDS` ("chores").
+
 **Did you mean** (`tutor.guess_questions`): a guitar message no rule can read gets up to 3 buttons built from the words it
 recognised. Each is a question FretBot can answer (a test checks this). Off-topic messages keep the scope reply.
 
@@ -227,7 +240,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 316 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 393 tests, mock mode, no GPU
 ```
 
 The tests cover:
