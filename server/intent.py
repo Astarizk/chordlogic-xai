@@ -144,6 +144,7 @@ CONCEPTS = (  # (id, pattern); ids are glossary.GLOSSARY's; the most specific te
     ("relative", r"\brelative (?:minor|major)\b|\bsubmediant\b"),
     ("subdominant", r"\bsubdominant\b|moves? away|away from home|pre-?dominant"),
     ("dominant", r"\bdominant\b"),
+    ("cadence", r"\bcadences?\b"),
     ("home", r"relative to home|place relative|home chord|\bhome\b|\btonic\b|comes? to rest|\bresol(?:ve|ution)"),
     ("tension", r"\btension\b|lean forward|wants? to (?:go|resolve)|\bpulls?\b"),
     ("color", r"\bcolou?r\b|subtonic|\bmediant\b"),

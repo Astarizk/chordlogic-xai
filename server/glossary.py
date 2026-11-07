@@ -66,6 +66,13 @@ GLOSSARY = {
         "does": "It gives the music a place to start from and come back to. The other chords move away from it and pull "
                 "back to it, and ending on it makes the music feel finished.",
         "next": "What is the dominant?"},
+    "cadence": {
+        "label": "cadence",
+        "definition": "A cadence is the chord move at the end of a musical phrase, like a comma or a full stop in a "
+                      "sentence. A common one goes from the V chord to the I chord, so in C major, G goes to C.",
+        "does": "It tells your ear if the music is finished or has more to say. Landing on the home chord sounds "
+                "finished, and stopping on the V chord sounds like it is waiting.",
+        "next": "What is the dominant?"},
     "tension": {
         "label": "tension",
         "definition": "Tension is the feeling that a chord wants to move on, like a question waiting for an answer.",
