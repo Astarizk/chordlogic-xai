@@ -80,10 +80,10 @@ def test_a_model_error_falls_back_instead_of_failing(client):
 
 def test_chord_lookup_shapes(client):
     c = ask(client, "Show me a C chord")
-    assert c["intent"] == "chord_lookup" and c["model"] == "mock" and c["displayChord"] == "C"
+    assert c["intent"] == "chord_lookup" and c["model"] == "none" and c["displayChord"] == "C"
     assert c["chord_shapes"]["C"]["frets"] == [-1, 3, 2, 0, 1, 0]
     f = ask(client, "How do I play F?")
-    assert f["chord_shapes"]["F"]["barres"] == [{"fret": 1, "fromString": 0, "toString": 5, "finger": 1}]
+    assert f["chord_shapes"]["F"]["barres"] == [{"fret": 1, "fromString": 4, "toString": 5, "finger": 1}]
     g = ask(client, "How do I play G major?")
     assert g["intent"] == "chord_lookup" and g["displayChord"] == "G"
 
@@ -136,6 +136,6 @@ def test_cors_allows_only_the_front_end(client):
     assert "access-control-allow-origin" not in bad.headers
 
 
-def test_unsupported_chord_still_gets_a_model_answer(client):
+def test_unsupported_chord_gets_the_simple_chord(client):
     d = ask(client, "How do I play Cadd9?")
-    assert d["intent"] == "help" and d["model"] == "mock" and d["validation_report"]["final_errors"] == []
+    assert d["intent"] == "help" and d["model"] == "none" and "Cadd9" in d["text"] and "Show me C" in d["text"]

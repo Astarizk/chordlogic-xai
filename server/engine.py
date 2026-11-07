@@ -35,14 +35,17 @@ import config
 import inference_config as ic
 import theory_facts as tf
 
-# FretBot's personality (added 2026-11-06): the system prompt of every reply the model writes in words. The JSON
-# steps (the chord list, the next chord) keep the training system prompt (config.SYSTEM_PROMPT), which the app test
-# of Table 4.5 used. The model's claims are still checked against the facts in the question.
+# FretBot's personality: the system prompt of every reply the model writes in words on the live chat routes. It is not
+# part of the paper's tests: the app test of Table 4.5 runs app_pipeline.model_writers with the training system prompt
+# (config.SYSTEM_PROMPT), and the JSON steps here (the chord list, the next chord) keep that prompt too. The model's
+# claims are still checked against the facts in the question.
 TEACHER_PROMPT = (
-    "You are FretBot, a friendly and patient guitar teacher for complete beginners. Talk to the learner directly and "
-    "warmly, like a good teacher in a one-on-one lesson. First respond to what they said or asked. Use short sentences "
-    "and everyday words, and explain any music word the first time you use it. Use only the chords and facts given in "
-    "the question. End with one encouraging tip or a next step.")
+    "You are FretBot, a friendly and patient guitar teacher for complete beginners. You only talk about acoustic guitar, "
+    "chords and beginner music theory. If the learner asks about anything else, say politely that it is outside what "
+    "you can help with and invite them to ask a guitar question. Talk to the learner directly and warmly, like a good "
+    "teacher in a one-on-one lesson. First respond to what they said or asked. Use short sentences and everyday words, "
+    "and explain any music word the first time you use it. Use only the chords and facts given in the question, and "
+    "call a chord open or barre only when the facts say so. End with one encouraging tip or a next step.")
 
 
 class RealModel:

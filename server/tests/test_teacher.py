@@ -1,5 +1,5 @@
-"""The model writes every answer with FretBot's teacher personality (2026-11-06); the JSON steps keep the training
-prompt; the checker still reads every claim."""
+"""The model writes the music answers with FretBot's teacher personality; the JSON steps keep the training prompt; the
+checker still reads every claim. Lookups, greetings and off-topic messages use no model (test_scope.py)."""
 
 import pytest
 
@@ -15,9 +15,7 @@ CONVERSATION = [  # (message, intent); the conversation that felt too strict, th
     ('Can you explain to me what is the "own place relative to home?"', "concept"),
     ("Give me a progression in G major", "progression_generation"),
     ("What comes next?", "next_chord"),
-    ("Show me a C chord", "chord_lookup"),
     ("I know G, C and D", "learner_note"),
-    ("Hello!", "help"),
 ]
 
 
@@ -50,7 +48,7 @@ def recorded(client):
     server.STATE["engine"] = real
 
 
-def test_every_message_is_answered_by_the_model_as_the_teacher(recorded):
+def test_music_questions_are_answered_by_the_model_as_the_teacher(recorded):
     client, calls = recorded
     sid = None
     for message, intent in CONVERSATION:
@@ -70,6 +68,14 @@ def test_json_steps_keep_the_training_prompt(recorded):
     ask(client, "Give me a progression in G major")
     ask(client, "What comes after C G Am?")
     assert [c[1] for c in calls if c[0] in ("progression", "next_chord")] == [None, None]
+
+
+def test_the_persona_stays_out_of_the_evaluated_code():
+    import app_pipeline
+    import inspect
+
+    assert "TEACHER_PROMPT" not in inspect.getsource(app_pipeline)
+    assert "guitar" in TEACHER_PROMPT and "outside what" in TEACHER_PROMPT
 
 
 def test_a_minor_is_read_as_am_not_a(recorded):

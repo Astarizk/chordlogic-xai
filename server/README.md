@@ -1,13 +1,17 @@
 # ChordLogic-XAI back end
 
-FastAPI server behind FretBot. It reads what the learner asks for, runs the fine-tuned model (Llama-3.2-3B-Instruct,
-4-bit, with the team's Run 3 LoRA adapter), checks every answer with the symbolic guardrail (rule-based theory
-checker, Music21, the 93-chord guitar dictionary, Pydantic), falls back to a rule-built Safe Default when a check
-keeps failing, and keeps session memory as JSON Lines files.
+FastAPI server behind FretBot. It reads what the learner asks for, turns away messages that are not about guitar,
+runs the fine-tuned model (Llama-3.2-3B-Instruct, 4-bit, with the team's Run 3 LoRA adapter) on the music questions,
+checks every model answer with the symbolic guardrail (rule-based theory checker, Music21, the 93-chord guitar
+dictionary, Pydantic), falls back to a rule-built Safe Default when a check keeps failing, and keeps session memory as
+JSON Lines files. Chord lookups, greetings and off-topic messages are written by the program, with no model call.
 
 `model_code/` holds 13 files copied unchanged from the research project's `MODEL/Training Code/`: the code that
 produced the paper's results. `model_code/SHA256SUMS.txt` lists their hashes, and `tests/test_model_code.py` fails if
-one changes. Do not edit them here; change them in the research project and copy them again.
+one changes. Do not edit them here; change them in the research project, copy them again and update the hash.
+One file differs from the code of the paper's test runs: `guitar_chords.py` now gives F as the small beginner shape
+(`xx3211`) first and keeps the full barre in `FULL_SHAPES`. Those tests score chord names, not fret patterns, and the
+dictionary still has 93 names, 31 open and 62 barre.
 
 ## Run it
 
@@ -106,7 +110,7 @@ Response (`schemas.GenerateResponse`, validated before it is sent):
 | Field | Meaning |
 |---|---|
 | `status` | `ok`, or `safe_default` when the program had to write part of the answer |
-| `intent` | `chord_lookup`, `progression_generation`, `progression_explanation`, `next_chord`, `concept`, `learner_note`, `help` |
+| `intent` | `chord_lookup`, `progression_generation`, `progression_explanation`, `next_chord`, `concept`, `learner_note`, `help`, `out_of_scope` |
 | `key`, `genre`, `difficulty` | what the answer used |
 | `progression`, `roman_numerals` | the chords and their numerals in the key (Music21-checked) |
 | `explanation` | the checked explanation |
@@ -131,29 +135,46 @@ of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
 
 | Intent | Example | How it is answered |
 |---|---|---|
-| `chord_lookup` | "Show me a C chord" | the guitar dictionary; no model |
+| `chord_lookup` | "Show me a C chord" | fixed text from the guitar dictionary; no model. F shows the small beginner shape first |
 | `progression_generation` | "Give me a progression in G major" | `app_pipeline.answer_questions`, the two-step pipeline the paper's Table 4.5 measures (74.4% first-attempt compliance) |
+| `progression_generation` with named chords | "Give me a progression with D and E" | `tutor.generate_around`: the same checks plus "must use these chords", 3 tries, then a progression the program builds around them. Not the path Table 4.5 measures |
 | `progression_explanation` | "Explain C G Am F", "Why does it sound sad?", "What does V mean in D major?" | the pipeline's explanation step: computed facts in the question, the checker, 3 tries, then the rule engine's explanation |
 | `next_chord` | "What comes after C G Am?" | the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the next-chord test); Music21 and the dictionary check the chord |
-| `concept` | "What is an A minor?", "What does home mean?" | `friendly.py`: plain answers from fixed beginner texts and the computed facts; no model |
-| `learner_note` | "I know G, C and D" | saved to session memory |
-| `help` | "Hi" | a fixed help text |
+| `concept` | "What is an A minor?", "What does home mean?" | the model as FretBot, with the computed facts in the question, and the checker |
+| `learner_note` | "I know G, C and D" | saved to session memory; the model as FretBot replies |
+| `help` | "Hi" | a fixed welcome with example questions; no model |
+| `out_of_scope` | "Who won the game?", "Make me a sandwich" | a fixed reply that says it is outside FretBot's scope, then gives example questions; no model |
 
 The intent, key, genre and chords are read with rules (`intent.py`), never by the model.
 
-**Beginner-friendly replies** (`friendly.py`). The chat text of every answer is put together by the program:
-- a short reply to what the learner said ("Got it, you're new to this, so I'll keep it simple.");
-- plain answers to any what-is question in the message;
-- for numeral and role questions, a direct one-line answer;
-- the progression, a one-line summary built from the computed chord jobs ("In short: Am is home, F and G add color
-  and E7 pulls you back to Am."), and a Roman-numeral note the first time numerals appear in a session;
-- the model's checked explanation, unchanged, under "More detail";
-- a suggested next step.
+**The scope check** (`intent.on_topic`) runs before any model call. A message is on topic if it names a dictionary
+chord or a chord FretBot does not support, uses a guitar or music word, is a short follow-up ("What comes next?"), or
+is only a key name. A key name with other words is not enough ("the best Pokemon in C major"). Limits: these are word
+rules, so a chord-shaped word can pass ("vitamin D and vitamin E" reads as two chords) and a message in another
+language without a chord name gets the scope reply.
 
-Everything the program writes is built from fixed texts and the theory facts, so it is correct by construction; the
-model's part and its checks are the ones the paper measures. When no key is named, a
-progression request uses the key the learner has been practising in (session memory) or C major, and an
-explanation reads the key from the chords.
+**FretBot's personality** (`engine.TEACHER_PROMPT`): friendly, beginner-focused, stays on guitar, and says politely when
+something is outside its scope. It is used only for the replies the model writes in words on these live routes. The
+paper's Table 4.5 test runs `app_pipeline.model_writers` with the training prompt, so changing this prompt does not
+touch that test or its result; it does mean the app's explanations must be measured with this prompt
+(see "Teacher prompt" below).
+
+**The opening and closing** (`tutor.opening`, `tutor.closing`): the chat text puts a short line written by the program
+before and after the model's checked answer: a reaction to what was asked, and one concrete next step (which shapes to
+start with, with a barre warning only when the dictionary says a chord is a barre). They use only computed facts, and a
+pattern is named as popular only when its numerals match (`FAMOUS_PATTERNS`). The response's `explanation` field stays
+the model's checked text alone; `text` is what the chat shows.
+
+**Shape claims** (`tutor.shape_problems`): the live routes also reject "No barre chords are needed" when a chord is a
+barre, and "the barre chord D" when D is open. This is in `tutor.py`, not `model_code/theory_facts.py`, because that
+file is the checker behind the paper's measured results and must stay as it was. A claim that passes
+`theory_facts.check` can therefore be rejected here.
+
+**Rejected tries** are logged by the back end (`rejected={...}` on the `generate` line): the reasons only, never the
+learner's message.
+
+When no key is named, a progression request uses the key the learner has been practising in (session memory) or C
+major, a request with named chords uses a key that holds them, and an explanation reads the key from the chords.
 
 ## Session memory
 
@@ -175,7 +196,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 49 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 110 tests, mock mode, no GPU
 ```
 
 The tests cover:
@@ -184,7 +205,9 @@ The tests cover:
 - every intent;
 - the Safe Default (always-failing model, and a model that raises an error);
 - session memory: the JSONL fields, same-session retrieval, no cross-session leakage, compression at 75%, deletion;
-- that `model_code/` is unchanged.
+- that `model_code/` matches its hashes;
+- the scope check, the fixed replies with no model call, named chords, and the messages behind the 2026-11-07 fixes
+  (`tests/test_scope.py`).
 
 Load test for Table 4.8: `locustfile.py` (instructions inside).
 
@@ -201,4 +224,7 @@ Load test for Table 4.8: `locustfile.py` (instructions inside).
   97.6% were measured with the training prompt; re-measure before reporting the app as it is now.
 - **One GPU answer at a time:** a lock serializes model calls. This is enough for 1–5 learners at once (the study's
   load).
-- **Intent rules:** they cover the request types above. Other questions get the help text.
+- **Intent rules:** they cover the request types above. Guitar messages with no task get the welcome text; messages
+  that are not about guitar get the scope reply. The rules have not been tested on real learners' free-form questions.
+- **Named chords:** the question asks the model to use the chords, which is not the evaluated wording, so this route is
+  outside the paper's 74.4%. "Very happy" and other moods are not read when choosing chords.

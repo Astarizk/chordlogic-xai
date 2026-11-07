@@ -19,7 +19,21 @@ CASES = [  # message, intent, key, chords
     ("I know G, C and D", "learner_note", None, ["G", "C", "D"]),
     ("I like country", "learner_note", None, []),
     ("Hello!", "help", None, []),
-    ("What is the weather today?", "help", None, []),
+    ("What is the weather today?", "out_of_scope", None, []),
+    ("hi", "help", None, []),
+    ("Hi there, FretBot", "help", None, []),
+    ("G major", "help", "G major", []),
+    ("Tell me the pseudo legendaries in Pokemon and their base stat totals", "out_of_scope", None, []),
+    ("Hi, who won the game?", "out_of_scope", None, []),
+    ("Give me a Pokemon list", "out_of_scope", None, []),
+    ("Make me a sandwich", "out_of_scope", None, []),
+    ("What is the best Pokemon in C major?", "out_of_scope", "C major", []),
+    ("What is the color of the sky?", "out_of_scope", None, []),
+    ("Give me something in G major", "progression_generation", "G major", []),
+    ("can you show me a F chord?", "chord_lookup", None, ["F"]),
+    ("show me D chord", "chord_lookup", None, ["D"]),
+    ("Give me a G chord", "chord_lookup", None, ["G"]),
+    ("Give me an explanation of C G Am F", "progression_explanation", None, ["C", "G", "Am", "F"]),
 ]
 
 
@@ -36,6 +50,40 @@ def test_follow_ups_use_the_last_progression():
     r = read_request("What does Em do here?", last)
     assert r.explanation_type == "role" and r.focus == "Em"
     assert read_request("What comes next?", last).intent == "next_chord"
+
+
+@pytest.mark.parametrize("text", ["What is the role of D in G D Em C in G major?",
+                                  "What does D do in G D Em C in G major?"])
+def test_a_chord_list_is_not_read_as_a_key(text):
+    r = read_request(text)
+    assert (r.key, r.chords, r.focus, r.explanation_type) == ("G major", ["G", "D", "Em", "C"], "D", "role")
+
+
+def test_short_key_names_still_work():
+    assert read_request("Give me a progression in G").key == "G major"
+    assert read_request("What comes after C G Am in C?").chords == ["C", "G", "Am"]
+
+
+def test_a_new_progression_is_not_a_follow_up():
+    last = {"key": "G major", "progression": ["D", "D", "Em", "C"]}
+    r = read_request("Give me a beginner chord progression in G major and explain it.", last)
+    assert r.intent == "progression_generation" and r.chords == [] and r.uses_last is False
+
+
+def test_short_follow_ups_stay_on_topic():
+    assert read_request("Explain it").intent == "help"  # nothing to explain yet
+    assert read_request("Explain the war").intent == "out_of_scope"
+    assert read_request("What does home mean?").intent == "concept"
+
+
+@pytest.mark.parametrize("text,chords", [
+    ("I want to use D chord and E chord in a very happy progression. Can you give me and explain it to me?", ["D", "E"]),
+    ("Give me a progression with Am", ["Am"]),
+    ("Make a progression using G and C", ["G", "C"]),
+])
+def test_named_chords_ask_for_a_new_progression(text, chords):
+    r = read_request(text)
+    assert (r.intent, r.must_include, r.chords) == ("progression_generation", chords, [])
 
 
 def test_request_fields_win():
