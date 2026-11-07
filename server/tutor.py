@@ -35,7 +35,8 @@ import music21_guard as m21g
 import theory_facts as tf
 from engine import TEACHER_PROMPT
 from glossary import GLOSSARY, suggestions_for
-from intent import find_key, infer_key, is_pure_greeting, numerals_to_chords, read_request, without_long_quotes
+from intent import (find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords, read_request,
+                    without_long_quotes)
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
@@ -62,6 +63,8 @@ GUESSES_BY_WORD = {
     "learn": ["How do I start learning guitar?"], "chord": ["What is a chord?", "What are the easiest beginner chords?"],
     "chords": ["What is a chord?", "What are the easiest beginner chords?"],
     "progression": ["What is a chord progression?", "Give me a beginner chord progression in G major"],
+    "progressions": ["What is a chord progression?", "Give me a beginner chord progression in G major"],
+    "barre": ["What is a barre chord?", "Show me examples of barre chords"],
     "song": ["What is a chord progression?", "Give me a beginner chord progression in G major"],
     "tune": ["How do I start learning guitar?"], "tuning": ["How do I start learning guitar?"],
     "finger": ["What is a barre chord?", "What are the easiest beginner chords?"],
@@ -636,7 +639,7 @@ def guess_questions(text, req):
         guesses.append("Show me examples of barre chords")
     if req.key:
         guesses += [f"What is {req.key}?", f"Give me a beginner chord progression in {req.key}"]
-    for word in re.findall(r"[a-z]+", text.lower()):
+    for word in misspelled_music_words(text) + re.findall(r"[a-z]+", text.lower()):
         guesses += GUESSES_BY_WORD.get(word, [])
     return list(dict.fromkeys(guesses + list(DEFAULT_GUESSES)))[:MAX_GUESSES]
 

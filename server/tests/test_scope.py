@@ -825,3 +825,42 @@ def test_a_long_quote_is_read_when_nothing_else_is_left(counted):
 def test_a_long_quote_is_still_ignored_when_there_is_a_real_question(counted):
     d = ask(counted, 'you said "In C major, I is C, IV is F, V is G and vi is Am." what is the C major')
     assert d["intent"] == "concept" and d["displayChord"] == "C"
+
+
+# ---- misspelled guitar words
+
+@pytest.mark.parametrize("word,target", [("chrod", "chord"), ("chordd", "chord"), ("guitr", "guitar"), ("guiter", "guitar"),
+                                         ("progresion", "progression"), ("barrre", "barre"), ("fretbord", "fretboard")])
+def test_one_wrong_letter_is_still_the_guitar_word(word, target):
+    import intent
+    assert target in intent.misspelled_music_words(f"something about {word}")
+
+
+@pytest.mark.parametrize("word", ["chord", "pokemon", "choir", "chore", "chores", "chard", "barrel", "barge", "barren",
+                                  "gutter", "quilt", "suitor", "regression", "chrd", "cord", "chrrodd"])
+def test_other_words_are_not_read_as_misspellings(word):
+    import intent
+    assert intent.misspelled_music_words(word) == []
+
+
+@pytest.mark.parametrize("message", ["chrod thingy for the sad one", "what is a chrod", "tell me about gutiar"])
+def test_a_misspelled_message_gets_did_you_mean(counted, message):
+    d = ask(counted, message)
+    assert d["text"] == tutor.NOT_SURE_TEXT and len(d["suggestions"]) == 3 and d["model"] == "none"
+
+
+def test_the_buttons_use_the_word_that_was_meant(client):
+    assert ask(client, "chrod thingy for the sad one")["suggestions"][0] == "What is a chord?"
+
+
+@pytest.mark.parametrize("message", ["what is pokemon", "tell me about the choir", "do my chores", "fix the gutter",
+                                     "my barrel is broken", "what is a quilt"])
+def test_near_words_that_are_not_about_guitar_stay_out_of_scope(counted, message):
+    d = ask(counted, message)
+    assert d["intent"] == "out_of_scope" and d["suggestions"] == []
+
+
+@pytest.mark.parametrize("message", ["chrod thingy for the sad one", "what is a progresion"])
+def test_every_button_of_a_misspelled_message_gets_a_real_answer(client, message):
+    for question in ask(client, message)["suggestions"]:
+        assert ask(client, question)["text"] != tutor.NOT_SURE_TEXT
