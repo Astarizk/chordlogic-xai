@@ -66,6 +66,7 @@ export async function generateResponse(message, chordLibrary) {
     text: data.text,
     displayChord: data.displayChord,
     relatedChords: (data.relatedChords || []).filter(k => chordLibrary[k]),
+    suggestions: data.suggestions || [],
     source: { model: data.model, status: data.status, intent: data.intent },
   };
 }

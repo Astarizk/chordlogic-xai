@@ -80,6 +80,21 @@ export default function ChatPanel({ messages, onSend, isLoading = false, status 
                 </p>
               )}
               <p className="whitespace-pre-line">{msg.text}</p>
+              {msg.suggestions?.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {msg.suggestions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      onClick={() => send(question)}
+                      disabled={isLoading}
+                      className="rounded-full border border-bot-accent/40 bg-bot-accent/10 px-3 py-1.5 text-left text-xs font-medium text-bot-accent transition-colors hover:bg-bot-accent/20 disabled:opacity-50"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}

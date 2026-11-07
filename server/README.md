@@ -122,6 +122,7 @@ Response (`schemas.GenerateResponse`, validated before it is sent):
 | `session_id` | the conversation's id |
 | `model` | `real`, `mock`, or `none` (no model call: dictionary or fixed text) |
 | `text`, `displayChord`, `relatedChords` | what FretBot shows (the front end reads these) |
+| `suggestions` | questions to show as buttons when FretBot was not sure what was meant; otherwise empty |
 | `timings_ms` | `total`, `model`, `memory_read`, `memory_write` (paper Table 4.8) |
 
 Errors: `400` invalid input (only the field names are returned), `429` more than 20 requests a minute from one
@@ -145,7 +146,7 @@ of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
 | `concept` about one chord | "What is a G chord?" | its notes, kind and shape from Music21 and the guitar dictionary; no model |
 | `chord_lookup` of a group | "Show me examples of barre chords", "What are the easiest beginner chords?" | a list of shapes from the guitar dictionary; no model |
 | `learner_note` | "I know G, C and D" | saved to session memory; a short fixed reply about what was noted; no model |
-| `help` | "Hi", "How do I start learning?", "What is a tritone?", "How do I tune my guitar?" | a fixed reply: the welcome, first steps, "I don't know that word yet" with related terms, or "I can't answer that well yet"; no model |
+| `help` | "Hi", "Teach me", "I'm new", "What is a tritone?", "How do I tune my guitar?" | a fixed reply: the welcome, first steps, "I don't know that word yet" with related terms, or "I'm not sure what you mean. Did you mean:" with buttons (`suggestions`); no model |
 | `out_of_scope` | "Who won the game?", "Make me a sandwich" | a fixed reply that says it is outside FretBot's scope, then gives example questions; no model |
 
 The intent, key, genre and chords are read with rules (`intent.py`), never by the model.
@@ -176,6 +177,18 @@ and reports which term each was read as.
 
 **Follow-ups** (`memory.add_turn`): the session keeps the last concept as well as the last progression, whichever came
 last, so "What does it do?" gives that term's role.
+
+**Follow-ups in a new key** (`intent.read_key_follow_up`, `tutor.concept_in_key`): "how about A major", "what about G",
+"and in E minor" and "in D" follow the last answer. After a concept, the term is repeated for that key, with chords from
+the theory code, numerals checked by Music21 and the scale from Music21; a term that does not change with the key says so.
+After a progression, the model writes a new one in that key. After a chord, the new chord is shown.
+
+**Quotes** (`intent.without_long_quotes`): quoted text of more than 5 words is ignored when reading a message, such as
+FretBot's own answer pasted back. Shorter quotes stay, because they are usually the term asked about. Pasted text with no
+quote marks is still read.
+
+**Did you mean** (`tutor.guess_questions`): a guitar message no rule can read gets up to 3 buttons built from the words it
+recognised. Each is a question FretBot can answer (a test checks this). Off-topic messages keep the scope reply.
 
 **Live checks** (`tutor.live_problems`): the routes where the model writes also reject internal names ("chordonomicon"),
 "in this song", bass-note claims without a slash chord, "No barre chords are needed" when a chord is a barre, "the barre
@@ -214,7 +227,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 198 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 283 tests, mock mode, no GPU
 ```
 
 The tests cover:

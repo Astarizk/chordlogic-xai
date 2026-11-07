@@ -53,8 +53,24 @@ WELCOME_TEXT = ("Hi! I'm FretBot, your guitar buddy. I'm here to help you learn 
                 f"at a time. Here are some things you can ask me:\n\n{EXAMPLE_QUESTIONS}")
 OUT_OF_SCOPE_TEXT = ("Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and "
                      f"beginner music theory. Here are some things you can ask me:\n\n{EXAMPLE_QUESTIONS}")
-NOT_SURE_TEXT = ("That's a guitar question, but I can't answer it well yet, and I don't want to guess. I'm best at chords "
-                 f"and progressions. Here are some things I can do:\n\n{EXAMPLE_QUESTIONS}")
+NOT_SURE_TEXT = "I'm not sure what you mean. Did you mean:"
+MAX_GUESSES = 3
+DEFAULT_GUESSES = ("What are the easiest beginner chords?", "Give me a beginner chord progression in G major",
+                   "How do I start learning guitar?")
+GUESSES_BY_WORD = {
+    "guitar": ["How do I start learning guitar?", "What are the easiest beginner chords?"],
+    "learn": ["How do I start learning guitar?"], "chord": ["What is a chord?", "What are the easiest beginner chords?"],
+    "chords": ["What is a chord?", "What are the easiest beginner chords?"],
+    "progression": ["What is a chord progression?", "Give me a beginner chord progression in G major"],
+    "song": ["What is a chord progression?", "Give me a beginner chord progression in G major"],
+    "tune": ["How do I start learning guitar?"], "tuning": ["How do I start learning guitar?"],
+    "finger": ["What is a barre chord?", "What are the easiest beginner chords?"],
+    "fingers": ["What is a barre chord?", "What are the easiest beginner chords?"],
+    "note": ["What is a scale?"], "notes": ["What is a scale?"], "theory": ["What are Roman numerals?", "What is a key?"],
+    "numeral": ["What are Roman numerals?"], "numerals": ["What are Roman numerals?"],
+    "major": ["What is the difference between major and minor chords?"],
+    "minor": ["What is the difference between major and minor chords?"],
+}
 CONFUSED_TEXT = ("No problem, let's slow down. Tell me the chord or the word you'd like me to explain, for example "
                  "\"What does home chord mean?\" or \"Show me an Em chord\".")
 START_TEXT = ("Great, welcome! Here's a simple way to start:\n\n"
@@ -483,18 +499,55 @@ def chord_facts_text(chord, subject_key=None):
     return "\n\n".join(parts)
 
 
-def key_examples(key):
-    """The home chord, IV, V and vi of a major key the learner named ("the dominant in G major"), or "" otherwise."""
-    if not key or not key.endswith("major"):
-        return ""
+def key_sentence(concept, key):
+    """The term in a named key, with chords from the theory code, numerals checked by Music21 and the scale from Music21.
+    None for a term that is the same in every key."""
     chords = tf.key_chord_names(key, tf.KEY_CHORDS)
-    return (f" In {key}, the home chord is {chords[0]}, the subdominant is {chords[3]}, the dominant is {chords[4]} and "
-            f"the relative minor is {chords[5]}.")
+    numerals = dict(zip(m21g.roman_numerals(chords, key), chords))
+    home, major = chords[0], key.endswith("major")
+    if concept == "home":
+        return f"In {key}, the home chord is {home}."
+    if concept == "subdominant":
+        return f"In {key}, the subdominant is {numerals['IV' if major else 'iv']}."
+    if concept == "dominant":
+        if major:
+            return f"In {key}, the dominant is {numerals['V']}, and it pulls back to {home}."
+        return (f"In {key}, the dominant is {numerals['v']}. Many songs play it as {numerals['V']} instead, which pulls "
+                f"back to {home} more strongly.")
+    if concept == "relative":
+        if major:
+            return f"In {key}, the relative minor is {numerals['vi']}, a softer and sadder partner of {home}."
+        return f"{key} is already a minor key. Its relative major is {numerals['III']}, a brighter partner of {home}."
+    if concept == "numerals":
+        return f"In {key}, " + ap._join([f"{n} is {c}" for n, c in numerals.items()]) + "."
+    if concept == "key":
+        return f"{key} is a family of chords built around {home}: {ap._join(chords)}."
+    if concept == "scale":
+        notes = list(dict.fromkeys(p.name.replace("-", "b") for p in m21g.m21_key(key).pitches))
+        return f"The {key} scale is {ap._join(notes)}."
+    return None
+
+
+# a named key already says what these do, so the follow-up does not repeat it
+ROLE_IN_KEY_SENTENCE = {"dominant", "relative"}
+
+
+def concept_in_key(ids, key):
+    """"How about A major?" after a concept answer. A term that does not change with the key says so."""
+    parts = []
+    for i in ids:
+        sentence = key_sentence(i, key)
+        if sentence is None:
+            parts.append(f"That one works the same in every key. {GLOSSARY[i]['does']}")
+        else:
+            parts.append(sentence if i in ROLE_IN_KEY_SENTENCE else f"{sentence} {GLOSSARY[i]['does']}")
+    return " ".join(parts)
 
 
 def do_concept(req, user_text="", **_):
     """"What does home mean?": the term's fixed glossary answer, no model. A follow-up that asks what it does gets the
-    role alone. "What is a G chord?" comes from the dictionary and Music21."""
+    role alone, and one that names a key gets the term in that key. "What is a G chord?" comes from the dictionary and
+    Music21."""
     if req.subject and not req.concepts:
         text = chord_facts_text(req.subject, req.subject_key)
         return {"status": "ok", "key": req.subject_key or chord_key(req.subject), "explanation": text, "text": text,
@@ -502,11 +555,16 @@ def do_concept(req, user_text="", **_):
                 "retry_count": 0, "report": {"source": "chord dictionary and Music21"}}
     ids = [i for i in req.concepts if i in GLOSSARY][:2]
     role_only = bool(req.follow_up and _ASKS_ROLE_RE.search(user_text))
-    parts = [GLOSSARY[i]["does"] if role_only else f"{GLOSSARY[i]['definition']} {GLOSSARY[i]['does']}" for i in ids]
-    text = " ".join(parts) + key_examples(req.key)
+    if req.key_follow_up:
+        text = concept_in_key(ids, req.key)
+    else:
+        parts = [GLOSSARY[i]["does"] if role_only else f"{GLOSSARY[i]['definition']} {GLOSSARY[i]['does']}" for i in ids]
+        named = [s for s in (key_sentence(i, req.key) for i in ids) if s] if req.key else []
+        text = " ".join(parts + named)
     return {"status": "ok", "key": req.key, "explanation": text, "text": text, "progression": [], "roman_numerals": [],
             "related": [], "retry_count": 0, "concept": ids, "role_only": role_only,
-            "report": {"source": "glossary", "concept": ids, "follow_up": req.follow_up}}
+            "new_key": bool(req.key_follow_up and any(key_sentence(i, req.key) for i in ids)),
+            "report": {"source": "glossary", "concept": ids, "follow_up": req.follow_up, "key_follow_up": req.key_follow_up}}
 
 def do_next_chord(req, model, memory_records, memory, user_text, **_):
     so_far = req.chords[-8:]
@@ -567,6 +625,20 @@ def do_note(req, saved=(), **_):
     return fixed_reply(" ".join(dict.fromkeys(parts)) or "Thanks for telling me, that helps!", {"source": "fixed text"})
 
 
+def guess_questions(text, req):
+    """Up to MAX_GUESSES questions FretBot can answer, from the words it recognised in a message it could not read:
+    a music term, a key or a word of the message. Each one is a real question, so a tap always gets an answer."""
+    guesses = [f"What is {'the' if i in ('home', 'dominant', 'subdominant', 'relative') else 'a'} {GLOSSARY[i]['label']}?"
+               for i in req.concepts if i in GLOSSARY and i not in ("numerals", "major_minor", "color", "tension", "outside")]
+    if "barre" in req.concepts:
+        guesses.append("Show me examples of barre chords")
+    if req.key:
+        guesses += [f"What is {req.key}?", f"Give me a beginner chord progression in {req.key}"]
+    for word in re.findall(r"[a-z]+", text.lower()):
+        guesses += GUESSES_BY_WORD.get(word, [])
+    return list(dict.fromkeys(guesses + list(DEFAULT_GUESSES)))[:MAX_GUESSES]
+
+
 def do_help(req, user_text="", **_):
     """A greeting or a guitar message with no task: a fixed welcome, no model. A chord outside the beginner dictionary
     ("Cadd9") gets the simple chord on the same root instead."""
@@ -582,7 +654,8 @@ def do_help(req, user_text="", **_):
     if not req.unsupported:
         if is_pure_greeting(user_text):
             return fixed_reply(WELCOME_TEXT, {"source": "fixed text"})
-        return fixed_reply(NOT_SURE_TEXT, {"source": "fixed text", "topic": "not_sure"})
+        guesses = guess_questions(user_text, req)
+        return dict(fixed_reply(NOT_SURE_TEXT, {"source": "fixed text", "topic": "not_sure"}), suggestions=guesses)
     chord = req.unsupported[0]
     simple = re.match(r"[A-G][#b]?(?:m(?!aj))?", chord).group(0)
     text = (f"{chord} isn't one of my beginner chords yet, so let's start with {simple}, which is easier. "
@@ -605,6 +678,10 @@ def opening(intent, out, req):
     prog = out.get("progression") or []
     arrow = " – ".join(prog)
     if intent == "concept":
+        if out.get("new_key"):
+            return f"Sure, here it is in {out['key']}."
+        if req.key_follow_up:
+            return "Sure, here you go."
         if out.get("role_only"):
             return "Sure, here's what it does."
         return "Sure, let's go over it again." if req.follow_up else "Good question! Let's keep it simple."
@@ -722,6 +799,8 @@ def answer(body, engine, memory):
     remembered = {"key": out.get("key"), "progression": prog} if progression_answer and prog else None
     if out.get("concept"):
         remembered = {"concept": out["concept"]}
+    if intent == "chord_lookup" and not req.chord_group:
+        remembered = {"lookup": display}
     memory.add_turn(sid, "assistant", text, answer=remembered)
     memory.compress_if_needed(sid)
     write_ms += (time.perf_counter() - t) * 1000
@@ -738,6 +817,6 @@ def answer(body, engine, memory):
             "validation_report": report, "retry_count": out.get("retry_count", 0),
             "safe_default_triggered": out["status"] == "safe_default", "memory_used": memory_used,
             "session_id": sid, "model": engine.name if model.calls else "none", "text": text,
-            "displayChord": display, "relatedChords": related or [],
+            "displayChord": display, "relatedChords": related or [], "suggestions": out.get("suggestions", []),
             "timings_ms": {"total": round((time.perf_counter() - t0) * 1000, 1), "model": round(model_ms, 1),
                            "memory_read": round(read_ms, 2), "memory_write": round(write_ms, 2)}}
