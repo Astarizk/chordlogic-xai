@@ -190,7 +190,6 @@ quote marks is still read.
 **Plain chords** (`tutor.plain_chords`): on the live route, the model's seventh chords become plain chords (Gmaj7 to G,
 D7 to D, Em7 to Em) before the checks and the explanation, and neighbours that become the same chord are merged. The report
 keeps what the model wrote (`plain_chords`). A learner who asks for sevenths, names chords or gives a progression keeps them.
-A seventh chord also stays when it is an open shape and the plain chord is a barre chord (B7, Bm7 and Fmaj7).
 The evaluated pipeline (`app_pipeline.py`) is unchanged, so the paper's results measured the model's own chords.
 
 **Mood** (`intent.MOOD_WORDS`, `tutor.use_asked_mood`): on the progression route, a mood word replaces the model's sentence

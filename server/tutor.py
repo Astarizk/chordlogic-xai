@@ -386,27 +386,17 @@ def generate_around(req, model, user_text, **rest):
             "explanation": text, "text": text, "note": note, "retry_count": retries, "report": report}
 
 
-def plain_name(chord):
-    """Gmaj7 -> G, D7 -> D, Em7 -> Em. Any other chord comes back as it is."""
-    parts = tf.CHORD_PARTS_RE.match(chord)
-    if not parts or parts.group(2) not in ("7", "maj7", "m7"):
-        return chord
-    root, quality, bass = parts.groups()
-    return root + ("m" if quality == "m7" else "") + (f"/{bass}" if bass else "")
-
-
-def is_easier_as_plain(chord):
-    """False if there is no plain shape, or if the plain shape is a barre and this one is open (B7 is easier than B)."""
-    plain, seventh = gc.shape(plain_name(chord)), gc.shape(chord)
-    return bool(plain) and not (seventh and plain["type"] == "barre" and seventh["type"] == "open")
-
-
 def plain_chords(prog):
-    """The chords made plain for a beginner, unless the seventh is the easier one to play. Two neighbours that become the
-    same chord are played as one."""
+    """Gmaj7 -> G, D7 -> D, Em7 -> Em, for a beginner. A chord with no plain shape in the dictionary stays as it is. Two
+    neighbours that become the same chord are played as one."""
     out = []
     for chord in prog:
-        plain = plain_name(chord) if is_easier_as_plain(chord) else chord
+        parts = tf.CHORD_PARTS_RE.match(chord)
+        plain = chord
+        if parts and parts.group(2) in ("7", "maj7", "m7"):
+            root, quality, bass = parts.groups()
+            plain = root + ("m" if quality == "m7" else "") + (f"/{bass}" if bass else "")
+            plain = plain if gc.shape(plain) else chord
         if not out or out[-1] != plain:
             out.append(plain)
     return out

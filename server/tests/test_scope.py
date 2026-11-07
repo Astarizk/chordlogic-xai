@@ -1003,29 +1003,3 @@ def test_a_named_chords_request_also_uses_the_mood(client):
 @pytest.mark.parametrize("text", ["A softer and sadder partner of the home chord is Em.", "Am adds color as vi."])
 def test_a_sentence_about_one_chord_is_not_a_mood_sentence(text):
     assert not (tutor._MOOD_CLAIM_RE.search(text) and tutor._WHOLE_RE.search(text))
-
-
-# ---- a seventh chord stays when it is the easier shape
-
-@pytest.mark.parametrize("before,after_", [
-    (["Em", "B7", "C", "D"], ["Em", "B7", "C", "D"]),
-    (["G", "Bm7", "C", "D7"], ["G", "Bm7", "C", "D"]),
-    (["C", "Fmaj7", "G7"], ["C", "Fmaj7", "G"]),
-    (["Em7", "C#m7", "A7"], ["Em", "C#m", "A"]),
-])
-def test_a_seventh_stays_only_when_the_plain_chord_is_a_harder_shape(before, after_):
-    assert tutor.plain_chords(before) == after_
-
-
-def test_the_live_e_minor_list_keeps_b7(client, monkeypatch):
-    write_chords(monkeypatch, ["Em", "C", "D", "Bm7", "Cmaj7", "B7", "Em", "Cmaj7"])
-    d = ask(client, "give me a progression in E minor")
-    assert d["progression"] == ["Em", "C", "D", "Bm7", "C", "B7", "Em", "C"]
-    assert "B is a barre" not in d["text"]
-
-
-def test_only_three_sevenths_in_the_dictionary_are_easier_than_their_plain_chord():
-    roots = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"]
-    sevenths = [r + q for r in roots for q in ("7", "maj7", "m7")]
-    kept = {c for c in sevenths if tutor.gc.shape(c) and tutor.gc.shape(tutor.plain_name(c)) and not tutor.is_easier_as_plain(c)}
-    assert kept == {"B7", "Bm7", "Fmaj7"}
