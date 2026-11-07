@@ -181,8 +181,9 @@ is a barre, "the barre chord D" when D is open, and barre or capo tips when ever
 not `model_code/theory_facts.py`, because that file is the checker behind the paper's measured results and must stay as
 it was. A claim that passes `theory_facts.check` can therefore be rejected here.
 
-**Rejected tries** are logged by the back end (`rejected={...}` on the `generate` line): the reasons only, never the
-learner's message.
+**Rejected tries** are logged by the back end: the reasons on the `generate` line (`rejected={...}`), and each try the
+live checks or the checker reject on its own `rejected try` line, with the model's text cut to 240 characters. The
+learner's message is not logged, though a model answer can repeat words from it.
 
 When no key is named, a progression request uses the key the learner has been practising in (session memory) or C
 major, a request with named chords uses a key that holds them, and an explanation reads the key from the chords.
@@ -207,7 +208,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 166 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 181 tests, mock mode, no GPU
 ```
 
 The tests cover:

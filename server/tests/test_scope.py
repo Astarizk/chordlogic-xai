@@ -410,6 +410,41 @@ def test_the_live_checks_reject(text, prog, kind):
     assert kind in [p["type"] for p in tutor.live_problems(text, prog)]
 
 
+@pytest.mark.parametrize("text", [
+    "Then work on playing the V chord with a barre.", "Practice tip: then work on playing the progression as a barre chord.",
+    "Start with G, then work on the barre chord D.", "Try a barre next.",
+    "Then work on playing the full progression with a capo.", "Use a capo to make it easier.",
+])
+def test_a_wrong_tip_about_open_chords_is_still_rejected(text):
+    assert tutor.live_problems(text, ["G", "D", "Em", "C"]) != []
+
+
+@pytest.mark.parametrize("text", [
+    "No barre chords are needed here, which makes it a great first progression to practice.",
+    "You don't need a barre for any of these.", "These are all open shapes, so there is no barre to learn.",
+    "You can play them without a barre.", "None of these needs a barre.",
+    "You don't need a capo here.", "A capo raises the pitch of every string.",
+])
+def test_a_true_tip_about_open_chords_passes(text):
+    assert tutor.live_problems(text, ["G", "D", "Em", "C"]) == []
+
+
+def test_every_open_chord_barre_sentence_of_the_training_answers_passes():
+    # the one sentence the Stage 2 answers use when every chord is open (1,963 times)
+    text = "No barre chords are needed here, which makes it a great first progression to practice."
+    assert tutor.live_problems(text, ["A", "D", "E", "Amaj7"]) == []
+
+
+def test_a_rejected_try_is_logged_with_its_text(writes, client, caplog):
+    import logging
+
+    writes("Then work on playing the full progression with a capo.")
+    with caplog.at_level(logging.INFO, logger="chordlogic"):
+        ask(client, "Explain G D Em C in G major")
+    lines = [r.getMessage() for r in caplog.records if "rejected try" in r.getMessage()]
+    assert len(lines) == 3 and "capo_tip" in lines[0] and "with a capo" in lines[0]
+
+
 @pytest.mark.parametrize("text,prog", [
     ("It feels wistful.", ["G", "D"]), ("G/B has a different bass note.", ["G/B"]),
     ("No barre chords are needed here.", ["G", "D"]), ("Then work on the barre chord F.", ["G", "F"]),
