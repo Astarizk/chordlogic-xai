@@ -141,7 +141,7 @@ of 2012): remove the files in `CHORDLOGIC_SESSION_DIR`.
 | `progression_generation` with named chords | "Give me a progression with D and E" | `tutor.generate_around`: the same checks plus "must use these chords", 3 tries, then a progression the program builds around them. Not the path Table 4.5 measures |
 | `progression_explanation` | "Explain C G Am F", "Why does it sound sad?", "What does V mean in D major?" | the pipeline's explanation step: computed facts in the question, the checker, 3 tries, then the rule engine's explanation |
 | `next_chord` | "What comes after C G Am?" | the Stage 1 next-chord question with the JSON written up to the chord (greedy, as in the next-chord test); Music21 and the dictionary check the chord |
-| `concept` | "What does home mean?", "What does it do?" | the model as FretBot, with the term's glossary definition (`glossary.py`) as its facts, then the concept checks; 3 tries, then the definition itself as the Safe Default |
+| `concept` | "What does home mean?", "What does it do?" | the term's fixed answer from `glossary.py`: what it is and what it does; no model |
 | `concept` about one chord | "What is a G chord?" | its notes, kind and shape from Music21 and the guitar dictionary; no model |
 | `chord_lookup` of a group | "Show me examples of barre chords", "What are the easiest beginner chords?" | a list of shapes from the guitar dictionary; no model |
 | `learner_note` | "I know G, C and D" | saved to session memory; a short fixed reply about what was noted; no model |
@@ -168,22 +168,28 @@ start with, with a barre warning only when the dictionary says a chord is a barr
 pattern is named as popular only when its numerals match (`FAMOUS_PATTERNS`). The response's `explanation` field stays
 the model's checked text alone; `text` is what the chat shows.
 
-**The glossary** (`glossary.py`): one definition for each term FretBot can explain. A concept answer must use the asked
-term, name only the chords of the definition, and not drift back into the progression template (`tutor.concept_problems`).
-`concept_test.py` runs varied wordings through the real model and reports the pass rate and times.
+**The glossary** (`glossary.py`): a fixed answer for each term FretBot can explain, covering what it is and what it does,
+with no model call. The model was not trained on these questions: a test of 31 wordings through the model with the
+definition as its facts (2026-11-07) passed the checks first time 55% of the time, and about 10 of its 23 own answers
+still held a wrong sentence, so the answers are fixed. `concept_test.py` runs those wordings through the running back end
+and reports which term each was read as.
 
 **Follow-ups** (`memory.add_turn`): the session keeps the last concept as well as the last progression, whichever came
-last, so "What does it do?" stays on that term.
+last, so "What does it do?" gives that term's role.
 
-**Live checks** (`tutor.live_problems`): the live routes also reject internal names ("chordonomicon"), "in this song",
-mood claims when no chords are given, bass-note claims without a slash chord, "No barre chords are needed" when a chord
-is a barre, "the barre chord D" when D is open, and barre or capo tips when every chord is open. These are in `tutor.py`,
-not `model_code/theory_facts.py`, because that file is the checker behind the paper's measured results and must stay as
-it was. A claim that passes `theory_facts.check` can therefore be rejected here.
+**Live checks** (`tutor.live_problems`): the routes where the model writes also reject internal names ("chordonomicon"),
+"in this song", bass-note claims without a slash chord, "No barre chords are needed" when a chord is a barre, "the barre
+chord D" when D is open, and barre or capo tips when every chord is open. These are in `tutor.py`, not
+`model_code/theory_facts.py`, because that file is the checker behind the paper's measured results and must stay as it
+was. A claim that passes `theory_facts.check` can therefore be rejected here.
 
-**Rejected tries** are logged by the back end: the reasons on the `generate` line (`rejected={...}`), and each try the
-live checks or the checker reject on its own `rejected try` line, with the model's text cut to 240 characters. The
-learner's message is not logged, though a model answer can repeat words from it.
+**Dropped tips** (`tutor.drop_wrong_tips`): a sentence whose only problem is a wrong barre or capo tip is removed instead
+of costing a whole new answer, if the rest passes every check and at least two sentences are left. The closing written by
+the program already gives a correct next step. The response lists them in `validation_report.dropped_sentences`.
+
+**The log** names why the guardrail rejected an answer: the reasons on the `generate` line (`rejected={...}`), each
+rejected try with the start and end of the model's text, and each dropped sentence in full. The learner's message is not
+logged, though a model answer can repeat words from it.
 
 When no key is named, a progression request uses the key the learner has been practising in (session memory) or C
 major, a request with named chords uses a key that holds them, and an explanation reads the key from the chords.
@@ -208,7 +214,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 181 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 198 tests, mock mode, no GPU
 ```
 
 The tests cover:

@@ -1,19 +1,19 @@
 """One answer of POST /api/generate: read the request, run the part it needs, check the result, build the response.
 
-The model writes the music answers. Its words come from FretBot's teacher prompt (engine.TEACHER_PROMPT), in reply to
-the learner's own message, with the computed facts of the chords (or a glossary definition) in the question; the checker
-(rule engine + Music21, plus live_problems below) reads every claim, 3 tries, then the rule engine's explanation or the
-glossary definition as the last resort. The program writes the rest with no model call, including FretBot's opening and
-closing around the model's answer (opening(), closing()), which use only computed facts; the "explanation" field stays
-the model's alone.
+The model writes the answers about progressions. Its words come from FretBot's teacher prompt (engine.TEACHER_PROMPT),
+in reply to the learner's own message, with the computed facts of the chords in the question; the checker (rule engine +
+Music21, plus live_problems below) reads every claim, 3 tries, then the rule engine's explanation as the last resort. A
+sentence whose only problem is a wrong barre or capo tip is dropped instead of costing a retry (drop_wrong_tips()). The
+program writes the rest with no model call, including FretBot's opening and closing around the model's answer (opening(),
+closing()), which use only computed facts; the "explanation" field stays the model's alone.
   progression_generation   app_pipeline.answer_questions: the evaluated two-step pipeline; the chord-list step keeps
                            the training prompt, the explanation step is the teacher's. With named chords it is
                            generate_around(): the model must use them, or the program builds a progression around them
   progression_explanation  the teacher explains the learner's progression
   next_chord               the Stage 1 next-chord question (JSON up to the chord, greedy, as in the next-chord test);
                            Music21 + the dictionary check the chord; then the teacher explains it
-  concept                  the teacher explains a term with its glossary definition as the facts; if the checks keep
-                           failing, the definition itself. "What is a G chord?" comes from the dictionary and Music21
+  concept                  the term's fixed answer from glossary.py; no model. "What is a G chord?" comes from the
+                           dictionary and Music21
   chord_lookup             the shape, or a list of chords, from the guitar dictionary, in fixed text; no model
   learner_note             a fixed reply (the statement is saved to session memory); no model
   help / out_of_scope      a fixed reply with example questions; no model
@@ -86,11 +86,12 @@ _BARRE_CLAIM_RE = re.compile(rf"\bbarre chords?(?:\s+(?:like|such as))?\s+({tf.C
 _INTERNAL_NAME_RE = re.compile(r"chordonomicon|mf[- ]?skills|jsonl|\bdataset\b|training data|rule[- ]engine|theory_facts|"
                                r"\bllama\b|\blora\b", re.I)
 _THIS_SONG_RE = re.compile(r"\bin this song\b", re.I)
-_MOOD_RE = re.compile(r"wistful|longing|melanchol\w*|bittersweet|lively|hopeful|\bmood\b", re.I)
 _BASS_RE = re.compile(r"\bbass note\b|\bin the bass\b|\bon the bottom\b|\bslash chord", re.I)
 _NEGATED_RE = re.compile(r"\b(?:no|not|without|never|none|neither|don'?t|doesn'?t|isn'?t|aren'?t|won'?t)\b", re.I)
 _CAPO_FACT_RE = re.compile(r"\bcapos? (?:is|lets|raises|allows|clamps)\b", re.I)
-_DRIFT_RE = re.compile(r"\bthis progression\b|\bthese chords\b|\beach chord\b|\bpractice tip\b|\blisten for\b", re.I)
+_ASKS_ROLE_RE = re.compile(r"\bdo(?:es)?\b.*\bdo\b|\bwhat(?:'s| is) it for\b|\bjob\b|\bpurpose\b|\brole\b", re.I)
+_TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape"}
+MIN_SENTENCES_LEFT = 2
 
 
 # ---- chord names and shapes ------------------------------------------------------------------------------
@@ -191,7 +192,7 @@ def shape_problems(text, prog):
     return problems
 
 
-def live_problems(text, prog, slash_allowed=False):
+def live_problems(text, prog):
     """Everything the live routes reject on top of the paper's checker. prog: the chords the answer is about."""
     def problem(kind, said):
         return {"type": kind, "chord": None, "said": said, "truth": "", "clause": ""}
@@ -201,9 +202,7 @@ def live_problems(text, prog, slash_allowed=False):
         problems.append(problem("internal_name", _INTERNAL_NAME_RE.search(text).group(0)))
     if _THIS_SONG_RE.search(text):
         problems.append(problem("in_this_song", "in this song"))
-    if not prog and _MOOD_RE.search(text):
-        problems.append(problem("mood_no_chords", _MOOD_RE.search(text).group(0)))
-    if not slash_allowed and _BASS_RE.search(text) and not any("/" in c for c in prog):
+    if _BASS_RE.search(text) and not any("/" in c for c in prog):
         problems.append(problem("bass_claim", _BASS_RE.search(text).group(0)))
     if prog and all(gc.shape(c) and gc.shape(c)["type"] == "open" for c in prog):
         if suggests(text, r"\bbarres?\b"):
@@ -226,8 +225,34 @@ def suggests(text, word, true_statement=None):
 
 
 def log_rejected_try(kinds, text):
-    """The model's rejected answer, shortened, so a Safe Default can be explained from the log."""
-    log.info("rejected try %s: %s", kinds, " ".join(text.split())[:240])
+    """The start and end of the model's rejected answer, so a Safe Default can be explained from the log. A wrong tip
+    usually comes last, so the end matters most."""
+    text = " ".join(text.split())
+    shown = text if len(text) <= 400 else f"{text[:160]} ... {text[-240:]}"
+    log.info("rejected try %s: %s", kinds, shown)
+
+
+def all_problems(text, question_input, key, prog):
+    return ap.explanation_problems(text, question_input, key) + live_problems(text, prog)
+
+
+def drop_wrong_tips(text, question_input, key, prog):
+    """Removes a sentence whose only problem is a wrong barre or capo tip, so one bad tip does not cost a whole new
+    answer. Returns (text, dropped). The rest must pass every check and still explain something (at least
+    MIN_SENTENCES_LEFT sentences); otherwise the answer comes back unchanged and is rejected as before."""
+    keep, dropped = [], []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        kinds = {p.get("type", p.get("check")) for p in all_problems(sentence, question_input, key, prog)}
+        if kinds and kinds <= _TIP_PROBLEMS:
+            dropped.append(sentence)
+        else:
+            keep.append(sentence)
+    remaining = " ".join(keep)
+    if not dropped or len(keep) < MIN_SENTENCES_LEFT or all_problems(remaining, question_input, key, prog):
+        return text, []
+    for sentence in dropped:
+        log.info("dropped sentence: %s", sentence)
+    return remaining, dropped
 
 
 def spell_frets(frets):
@@ -356,17 +381,22 @@ def do_generation(req, model, memory_records, user_text, **rest):
         texts = []
         for q in questions:
             text = model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT)
-            problems = live_problems(text, tf.extract_progression_chords(q["input"]))
+            chords = tf.extract_progression_chords(q["input"])
+            text, dropped = drop_wrong_tips(text, q["input"], key, chords)
+            dropped_sentences.extend(dropped)
+            problems = live_problems(text, chords)
             shape_rejected.extend(p["type"] for p in problems)
             if problems:
                 log_rejected_try(sorted({p["type"] for p in problems}), text)
             texts.append("" if problems else text)
         return texts
 
-    shape_rejected = []
+    shape_rejected, dropped_sentences = [], []
     res = ap.answer_questions([item], write_progressions, write_explanations)[0]
     answer = json.loads(res["answer"])
     report = dict(answer["validation_report"], final_errors=res["final_errors"], schema_errors=res["schema_errors"])
+    if dropped_sentences:
+        report["dropped_sentences"] = dropped_sentences
     if shape_rejected:
         report["live_checks_rejected"] = shape_rejected
         report["explanation"] = dict(report["explanation"], live_checks=shape_rejected)
@@ -382,15 +412,15 @@ def do_generation(req, model, memory_records, user_text, **rest):
 
 def explain(model, key, prog, instruction):
     """The pipeline's explanation step, written by the model as FretBot's teacher (TEACHER_PROMPT), for the chords
-    `prog` (or, with no chords, the key's own chords as facts). Returns (explanation, report, retries, status)."""
-    facts_of = f"key: {key}; progression: {' - '.join(prog)}" if prog else f"key: {key}; difficulty: beginner"
-    question = {"instruction": instruction, "input": tf.add_facts(facts_of), "output": ""}
-    named = prog or []
-    prog = prog or ap.fallback_progression(key)
-    rejected, text = [], None
+    `prog`. Returns (explanation, report, retries, status)."""
+    question = {"instruction": instruction, "input": tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}"),
+                "output": ""}
+    rejected, text, removed = [], None, []
     for _ in range(ap.MAX_TRIES):
-        candidate = model.explanation(question, system=TEACHER_PROMPT)
-        errors = ap.explanation_problems(candidate, question["input"], key) + live_problems(candidate, named)
+        candidate, dropped = drop_wrong_tips(model.explanation(question, system=TEACHER_PROMPT), question["input"], key,
+                                             prog)
+        removed += dropped
+        errors = all_problems(candidate, question["input"], key, prog)
         bad = not candidate.strip() or candidate.lstrip().startswith("{")
         if errors or bad:
             rejected.append(sorted({e["type"] if "type" in e else e["check"] for e in errors}) or ["no plain-text answer"])
@@ -405,6 +435,8 @@ def explain(model, key, prog, instruction):
     final_errors = ap.explanation_problems(text, question["input"], key)
     report = {"explanation": {"source": source, "model_tries": len(rejected) + (source == "model"),
                               "rejected": rejected}, "checks": CHECKS[1:], "final_errors": final_errors}
+    if removed:
+        report["dropped_sentences"] = removed
     return text, report, max(0, len(rejected) + (source == "model") - 1), ("ok" if source == "model" else "safe_default")
 
 
@@ -460,61 +492,21 @@ def key_examples(key):
             f"the relative minor is {chords[5]}.")
 
 
-def concept_problems(text, ids, definition, key):
-    """The checks of a concept answer: stays on the asked term, names only the chords of the definition, makes no claim
-    the live checks reject, and any numeral it claims is right in the key it talks about."""
-    errors = live_problems(text, [], slash_allowed="slash" in ids)
-    if not any(re.search(GLOSSARY[i]["on_term"], text, re.I) for i in ids):
-        errors.append({"type": "off_term", "chord": None, "said": "", "truth": "", "clause": ""})
-    if _DRIFT_RE.search(text):
-        errors.append({"type": "template_drift", "chord": None, "said": _DRIFT_RE.search(text).group(0), "truth": "",
-                       "clause": ""})
-    allowed = set(tf.CHORD_IN_PROSE_RE.findall(definition)) | {"A"}
-    allowed |= {c.split("/")[0] for c in allowed} | {re.match(r"[A-G][#b]?", c).group(0) for c in allowed}
-    named_key = tf.KEY_NAME_RE.search(text)
-    answer_key = named_key.group(0) if named_key else key
-    allowed.add(answer_key.split()[0])
-    bare = tf.KEY_NAME_RE.sub("<key>", text)
-    errors += [{"type": "invented_chord", "chord": c, "said": "named", "truth": "not in the definition", "clause": ""}
-               for c in sorted(set(tf.CHORD_IN_PROSE_RE.findall(bare)) - allowed)]
-    return errors + m21g.check_explanation(text, answer_key)
-
-
-def do_concept(req, model, user_text, **_):
-    """"What does home mean?": the model explains the term with its glossary definition as the facts, and the checks
-    read the answer; after the usual tries the definition itself is shown. "What is a G chord?" needs no model."""
+def do_concept(req, user_text="", **_):
+    """"What does home mean?": the term's fixed glossary answer, no model. A follow-up that asks what it does gets the
+    role alone. "What is a G chord?" comes from the dictionary and Music21."""
     if req.subject and not req.concepts:
         text = chord_facts_text(req.subject, req.subject_key)
         return {"status": "ok", "key": req.subject_key or chord_key(req.subject), "explanation": text, "text": text,
                 "progression": [req.subject], "roman_numerals": [], "related": related_chords(req.subject),
                 "retry_count": 0, "report": {"source": "chord dictionary and Music21"}}
     ids = [i for i in req.concepts if i in GLOSSARY][:2]
-    key = req.key or "C major"
-    definition = " ".join(GLOSSARY[i]["definition"] for i in ids) + key_examples(req.key)
-    labels = ap._join([GLOSSARY[i]["label"] for i in ids])
-    question = {"instruction": f"{user_text}\n\nThis question is about: {labels}. Answer about that only, in two or three "
-                               "short sentences, using only the facts.",
-                "input": f"term: {labels}; facts: {definition}", "output": ""}
-    rejected, answer = [], None
-    for _ in range(ap.MAX_TRIES):
-        candidate = model.explanation(question, system=TEACHER_PROMPT)
-        errors = concept_problems(candidate, ids, definition, key)
-        if not candidate.strip() or candidate.lstrip().startswith("{"):
-            errors.append({"type": "no plain-text answer"})
-        if not errors:
-            answer = candidate.strip()
-            break
-        rejected.append(sorted({e["type"] if "type" in e else e["check"] for e in errors}))
-        if model.error:
-            break
-    source = "model" if answer else "glossary"
-    report = {"concept": ids, "follow_up": req.follow_up, "final_errors": [],
-              "explanation": {"source": source, "model_tries": len(rejected) + (source == "model"), "rejected": rejected},
-              "checks": ["on the asked term", "chords of the definition", "Roman numerals (Music21)", "live checks"]}
-    return {"status": "ok" if answer else "safe_default", "key": key if req.key else None,
-            "explanation": answer or definition, "text": answer or definition, "progression": [], "roman_numerals": [],
-            "related": [], "retry_count": max(0, len(rejected) + (source == "model") - 1), "report": report, "concept": ids}
-
+    role_only = bool(req.follow_up and _ASKS_ROLE_RE.search(user_text))
+    parts = [GLOSSARY[i]["does"] if role_only else f"{GLOSSARY[i]['definition']} {GLOSSARY[i]['does']}" for i in ids]
+    text = " ".join(parts) + key_examples(req.key)
+    return {"status": "ok", "key": req.key, "explanation": text, "text": text, "progression": [], "roman_numerals": [],
+            "related": [], "retry_count": 0, "concept": ids, "role_only": role_only,
+            "report": {"source": "glossary", "concept": ids, "follow_up": req.follow_up}}
 
 def do_next_chord(req, model, memory_records, memory, user_text, **_):
     so_far = req.chords[-8:]
@@ -613,7 +605,9 @@ def opening(intent, out, req):
     prog = out.get("progression") or []
     arrow = " – ".join(prog)
     if intent == "concept":
-        return "Sure, let's look at that another way." if req.follow_up else "Good question! Let's keep it simple."
+        if out.get("role_only"):
+            return "Sure, here's what it does."
+        return "Sure, let's go over it again." if req.follow_up else "Good question! Let's keep it simple."
     if intent == "next_chord":
         return f"Good thinking! After {' – '.join(prog[:-1])}, try {prog[-1]}."
     if intent == "progression_generation":

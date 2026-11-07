@@ -8,8 +8,7 @@ Intents:
                            "Give me a progression with D and E"            -> the model must use those chords
   progression_explanation  "Explain C G Am F", "Why does it sound sad?"    -> the explanation step, facts + checker
   next_chord               "What comes after C G Am?"                      -> the Stage 1 next-chord question
-  concept                  "What does home mean?", "What does it do?"      -> the model, with the glossary definition as
-                                                                              its facts, then the checks
+  concept                  "What does home mean?", "What does it do?"      -> the glossary's fixed answer, no model
                            "What is a G chord?"                            -> the dictionary and Music21, no model
   learner_note             "I know G, C and D", "I like country"           -> saved to session memory; a fixed reply
   help                     greetings, "how do I start?", an unknown term,  -> a fixed reply, no model

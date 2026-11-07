@@ -1,9 +1,9 @@
-"""The concept test: varied wordings of beginner concept questions through the running back end and the real model.
+"""The concept test: varied wordings of beginner concept questions through the running back end.
 
     python concept_test.py results.jsonl
 
-It reports how often the model's answer passed the checks on the first try, how often the glossary definition was
-shown, and the times. Start the back end with start_real_model.cmd first. The answers are sampled, so they vary.
+Each question should be read as the expected glossary term and answered from the glossary, with no model call. Start
+the back end with start_real_model.cmd first.
 """
 
 import json
@@ -64,25 +64,19 @@ def main(path):
         for message, expected, follow in QUESTIONS:
             d = ask(message, session if follow else None)
             session = d["session_id"]
-            report = d["validation_report"].get("explanation", {})
-            row = {"message": message, "expected": expected, "intent": d["intent"],
-                   "concept": d["validation_report"].get("concept"), "status": d["status"], "model": d["model"],
-                   "tries": report.get("model_tries"), "source": report.get("source"), "rejected": report.get("rejected"),
-                   "seconds": round(d["timings_ms"]["total"] / 1000, 1), "answer": d["explanation"]}
+            report = d["validation_report"]
+            row = {"message": message, "expected": expected, "intent": d["intent"], "concept": report.get("concept"),
+                   "source": report.get("source"), "status": d["status"], "model": d["model"],
+                   "seconds": round(d["timings_ms"]["total"] / 1000, 3), "answer": d["explanation"]}
             rows.append(row)
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             out.flush()
-            print(f"{row['seconds']:6.1f}s {row['status']:12} tries={row['tries']} {message[:50]}", flush=True)
-    model = [r for r in rows if r["intent"] == "concept"]
+            print(f"{row['seconds']:6.3f}s {row['source']} {row['concept']} {message[:50]}", flush=True)
     routed = sum(expected in (r["concept"] or []) for r, (_, expected, _) in zip(rows, QUESTIONS))
-    first = sum(r["tries"] == 1 and r["status"] == "ok" for r in model)
-    fallback = sum(r["status"] == "safe_default" for r in model)
-    times = [r["seconds"] for r in model]
-    print(f"\n{len(rows)} questions | read as the expected term: {routed} | concept route: {len(model)}")
-    print(f"first-try pass: {first} ({100 * first / len(model):.0f}%) | glossary shown: {fallback} "
-          f"({100 * fallback / len(model):.0f}%)")
-    print(f"seconds: mean {statistics.mean(times):.1f}, median {statistics.median(times):.1f}, max {max(times):.1f}, "
-          f"over 60 s: {sum(t > 60 for t in times)}")
+    glossary = sum(r["source"] == "glossary" and r["model"] == "none" for r in rows)
+    times = [r["seconds"] for r in rows]
+    print(f"\n{len(rows)} questions | read as the expected term: {routed} | answered from the glossary: {glossary}")
+    print(f"seconds: mean {statistics.mean(times):.3f}, max {max(times):.3f}")
 
 
 if __name__ == "__main__":
