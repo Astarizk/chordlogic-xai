@@ -41,7 +41,7 @@ def test_generation_passes_the_guardrail(client):
 def test_no_key_uses_c_major(client):
     d = ask(client, "Show me a chord progression")
     assert d["key"] == "C major" and d["validation_report"]["key_source"] == "default"
-    assert "did not name a key" in d["text"]
+    assert "did not name a key" not in d["text"] and d["key"] in d["text"]
 
 
 def test_safe_default_when_every_model_answer_fails(make_client):

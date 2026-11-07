@@ -957,7 +957,7 @@ def test_the_related_key_is_right_in_every_key(key):
 
 def test_a_sad_request_with_no_key_uses_a_minor(client):
     d = ask(client, "give me a sad progression")
-    assert d["key"] == "A minor" and "(You did not name a key, so I used A minor.)" in d["text"]
+    assert d["key"] == "A minor" and "did not name a key" not in d["text"]
     assert "You asked for something sad. A minor is a minor key" in d["text"]
 
 
@@ -1003,3 +1003,14 @@ def test_a_named_chords_request_also_uses_the_mood(client):
 @pytest.mark.parametrize("text", ["A softer and sadder partner of the home chord is Em.", "Am adds color as vi."])
 def test_a_sentence_about_one_chord_is_not_a_mood_sentence(text):
     assert not (tutor._MOOD_CLAIM_RE.search(text) and tutor._WHOLE_RE.search(text))
+
+
+# ---- FretBot does not explain why it chose the key, but the learner can still see which key it is
+
+@pytest.mark.parametrize("message,key", [("give me a beginner chord progression", "C major"),
+                                         ("give me a sad progression", "A minor"),
+                                         ("give me a progression with D and E", "A major")])
+def test_a_request_with_no_key_keeps_its_key_but_not_the_line_about_it(client, message, key):
+    d = ask(client, message)
+    assert d["key"] == key and f"in {key}" in d["text"]
+    assert "You did not name a key" not in d["text"] and "a key that fits" not in d["text"]

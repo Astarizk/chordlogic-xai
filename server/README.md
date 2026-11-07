@@ -240,7 +240,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 393 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 396 tests, mock mode, no GPU
 ```
 
 The tests cover:
