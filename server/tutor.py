@@ -109,6 +109,7 @@ _BASS_RE = re.compile(r"\bbass note\b|\bin the bass\b|\bon the bottom\b|\bslash 
 _NEGATED_RE = re.compile(r"\b(?:no|not|without|never|none|neither|don'?t|doesn'?t|isn'?t|aren'?t|won'?t)\b", re.I)
 _CAPO_FACT_RE = re.compile(r"\bcapos? (?:is|lets|raises|allows|clamps)\b", re.I)
 _ASKS_ROLE_RE = re.compile(r"\bdo(?:es)?\b.*\bdo\b|\bwhat(?:'s| is) it for\b|\bjob\b|\bpurpose\b|\brole\b", re.I)
+_ASKS_SEVENTHS_RE = re.compile(r"\bsevenths?\b|\b7ths?\b|\b7 chords?\b|\b(?:maj|min|m)7\b", re.I)
 _TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape"}
 MIN_SENTENCES_LEFT = 2
 
@@ -377,6 +378,32 @@ def generate_around(req, model, user_text, **rest):
             "explanation": text, "text": text, "note": note, "retry_count": retries, "report": report}
 
 
+def plain_chords(prog):
+    """Gmaj7 -> G, D7 -> D, Em7 -> Em, for a beginner. A chord with no plain shape in the dictionary stays as it is. Two
+    neighbours that become the same chord are played as one."""
+    out = []
+    for chord in prog:
+        parts = tf.CHORD_PARTS_RE.match(chord)
+        plain = chord
+        if parts and parts.group(2) in ("7", "maj7", "m7"):
+            root, quality, bass = parts.groups()
+            plain = root + ("m" if quality == "m7" else "") + (f"/{bass}" if bass else "")
+            plain = plain if gc.shape(plain) else chord
+        if not out or out[-1] != plain:
+            out.append(plain)
+    return out
+
+
+def simplify_written_chords(text, originals):
+    """The model's written answer with its chord list made plain. The pipeline then checks these chords and explains them,
+    so the explanation and the chords agree. originals keeps what the model wrote."""
+    prog = ap.read_progression(text)
+    if prog is None or plain_chords(prog) == prog:
+        return text
+    originals.append((plain_chords(prog), prog))
+    return " " + json.dumps(plain_chords(prog)) + "]".join(text.split("]")[1:])
+
+
 def do_generation(req, model, memory_records, user_text, **rest):
     if req.must_include:
         return generate_around(req, model, user_text, memory_records=memory_records, **rest)
@@ -390,11 +417,13 @@ def do_generation(req, model, memory_records, user_text, **rest):
     if not key:
         key, req.key_source, note = "C major", "default", "\n\n(You did not name a key, so I used C major.)"
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
+    keep_sevenths, originals = bool(_ASKS_SEVENTHS_RE.search(user_text)), []
     if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
         user_text = GENERATION_INSTRUCTION.format(key=key)
 
     def write_progressions(questions, prefixes, attempt):
-        return [model.progression(q, p) for q, p in zip(questions, prefixes)]
+        texts = [model.progression(q, p) for q, p in zip(questions, prefixes)]
+        return texts if keep_sevenths else [simplify_written_chords(t, originals) for t in texts]
 
     def write_explanations(questions, attempt):
         # the teacher answers the learner's own message; the checker still reads the question's facts. A wrong shape
@@ -425,6 +454,9 @@ def do_generation(req, model, memory_records, user_text, **rest):
         report["genre_note"] = ("version 1 keeps the evaluated app question, which has no genre: the genre is "
                                 "recorded but not given to the model")
     prog, nums = answer["progression"], answer["roman_numerals"]
+    for shown, written in originals:
+        if shown == prog:
+            report["plain_chords"] = {"model_wrote": written, "shown": shown}
     text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{answer['explanation']}{note}"
     return {"status": answer["status"], "key": key, "progression": prog, "roman_numerals": nums,
             "explanation": answer["explanation"], "text": text, "note": note, "retry_count": answer["retry_count"],
