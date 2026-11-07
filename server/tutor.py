@@ -88,6 +88,8 @@ _INTERNAL_NAME_RE = re.compile(r"chordonomicon|mf[- ]?skills|jsonl|\bdataset\b|t
 _THIS_SONG_RE = re.compile(r"\bin this song\b", re.I)
 _MOOD_RE = re.compile(r"wistful|longing|melanchol\w*|bittersweet|lively|hopeful|\bmood\b", re.I)
 _BASS_RE = re.compile(r"\bbass note\b|\bin the bass\b|\bon the bottom\b|\bslash chord", re.I)
+_NEGATED_RE = re.compile(r"\b(?:no|not|without|never|none|neither|don'?t|doesn'?t|isn'?t|aren'?t|won'?t)\b", re.I)
+_CAPO_FACT_RE = re.compile(r"\bcapos? (?:is|lets|raises|allows|clamps)\b", re.I)
 _DRIFT_RE = re.compile(r"\bthis progression\b|\bthese chords\b|\beach chord\b|\bpractice tip\b|\blisten for\b", re.I)
 
 
@@ -204,12 +206,28 @@ def live_problems(text, prog, slash_allowed=False):
     if not slash_allowed and _BASS_RE.search(text) and not any("/" in c for c in prog):
         problems.append(problem("bass_claim", _BASS_RE.search(text).group(0)))
     if prog and all(gc.shape(c) and gc.shape(c)["type"] == "open" for c in prog):
-        rest = tf.ALL_OPEN_RE.sub("", text)
-        if re.search(r"\bbarres?\b", rest, re.I):
+        if suggests(text, r"\bbarres?\b"):
             problems.append(problem("barre_tip", "barre, with only open chords"))
-        if re.search(r"\bcapos?\b", rest, re.I):
+        if suggests(text, r"\bcapos?\b", _CAPO_FACT_RE):
             problems.append(problem("capo_tip", "capo, with only open chords"))
     return problems
+
+
+def suggests(text, word, true_statement=None):
+    """True if a sentence tells the learner to use the word. "You don't need a barre" and "A capo raises the pitch" are
+    true, so they pass; "then work on playing it with a barre" does not."""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        found = re.search(word, sentence, re.I)
+        if not found or _NEGATED_RE.search(sentence[:found.start()]):
+            continue
+        if not (true_statement and true_statement.search(sentence)):
+            return True
+    return False
+
+
+def log_rejected_try(kinds, text):
+    """The model's rejected answer, shortened, so a Safe Default can be explained from the log."""
+    log.info("rejected try %s: %s", kinds, " ".join(text.split())[:240])
 
 
 def spell_frets(frets):
@@ -340,6 +358,8 @@ def do_generation(req, model, memory_records, user_text, **rest):
             text = model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT)
             problems = live_problems(text, tf.extract_progression_chords(q["input"]))
             shape_rejected.extend(p["type"] for p in problems)
+            if problems:
+                log_rejected_try(sorted({p["type"] for p in problems}), text)
             texts.append("" if problems else text)
         return texts
 
@@ -374,6 +394,7 @@ def explain(model, key, prog, instruction):
         bad = not candidate.strip() or candidate.lstrip().startswith("{")
         if errors or bad:
             rejected.append(sorted({e["type"] if "type" in e else e["check"] for e in errors}) or ["no plain-text answer"])
+            log_rejected_try(rejected[-1], candidate)
             if model.error:
                 break
         else:
