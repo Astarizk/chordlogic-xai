@@ -2,7 +2,7 @@
 exist in ALLOWED_GUITAR_CHORDS with fretboard coordinates"). Added 2026-10-17. Standard tuning E-A-D-G-B-E.
 
     from guitar_chords import ALLOWED_GUITAR_CHORDS, shape
-    shape("F")   -> {"frets": [1, 3, 3, 2, 1, 1], "base_fret": 1, "type": "barre", "form": "E-shape barre"}
+    shape("F")   -> {"frets": [-1, -1, 3, 2, 1, 1], "base_fret": 1, "type": "barre", "form": "small barre (beginner F)"}
 
 Each entry: frets for the strings low E, A, D, G, B, high E (-1 = not played, 0 = open string), the lowest fretted
 position (base_fret), and the type: "open" (first position, the open shapes of theory_facts.OPEN_SHAPES) or "barre"
@@ -34,6 +34,10 @@ OPEN = {
 # the beginner vocabulary's curated slash chords (first position; F/C keeps the small F barre on the top strings)
 SLASH = {"C/G": ("332010", "open"), "C/E": ("032010", "open"), "D/F#": ("200232", "open"), "G/B": ("x20003", "open"),
          "G/D": ("xx0003", "open"), "Em/B": ("x22000", "open"), "Am/C": ("x32210", "open"), "F/C": ("x33211", "barre")}
+# F comes first as a small barre on the top two strings, because beginners learn it before the full barre shape.
+# It is still one chord name, so the dictionary keeps its 93 names and its 31 open and 62 barre shapes.
+EASIER = {"F": ("xx3211", "small barre (beginner F)")}
+FULL_SHAPES = {"F": {"frets": [1, 3, 3, 2, 1, 1], "base_fret": 1, "type": "barre", "form": "E-shape barre"}}
 # movable barre shapes as offsets from the barre fret (None = string not played)
 E_SHAPE = {"": (0, 2, 2, 1, 0, 0), "m": (0, 2, 2, 0, 0, 0), "7": (0, 2, 0, 1, 0, 0), "m7": (0, 2, 0, 0, 0, 0),
            "maj7": (0, None, 1, 1, 0, None)}
@@ -67,6 +71,10 @@ def _build():
                 played = [f for f in frets if f > 0]
                 chords[name] = {"frets": frets, "base_fret": min(played) if played else 0, "type": "open",
                                 "form": "open (first position)"}
+            elif name in EASIER:
+                frets = _from_text(EASIER[name][0])
+                chords[name] = {"frets": frets, "base_fret": min(f for f in frets if f > 0), "type": "barre",
+                                "form": EASIER[name][1]}
             else:
                 chords[name] = _barre(root, q)
     for name, (text, kind) in SLASH.items():

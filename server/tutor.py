@@ -1,15 +1,19 @@
 """One answer of POST /api/generate: read the request, run the part it needs, check the result, build the response.
 
-The model writes every answer (2026-11-06). Its words come from FretBot's teacher prompt (engine.TEACHER_PROMPT), in
-reply to the learner's own message, with the computed facts of the chords (or of the key) in the question; the
-checker (rule engine + Music21) reads every claim, 3 tries, then the rule engine's explanation as the last resort.
+The model writes the music answers. Its words come from FretBot's teacher prompt (engine.TEACHER_PROMPT), in reply to
+the learner's own message, with the computed facts of the chords (or of the key) in the question; the checker (rule
+engine + Music21, plus the shape claims below) reads every claim, 3 tries, then the rule engine's explanation as the
+last resort. The program writes the rest with no model call, including FretBot's opening and closing around the
+model's answer (opening(), closing()), which use only computed facts; the "explanation" field stays the model's alone.
   progression_generation   app_pipeline.answer_questions: the evaluated two-step pipeline; the chord-list step keeps
-                           the training prompt, the explanation step is the teacher's
+                           the training prompt, the explanation step is the teacher's. With named chords it is
+                           generate_around(): the model must use them, or the program builds a progression around them
   progression_explanation  the teacher explains the learner's progression
   next_chord               the Stage 1 next-chord question (JSON up to the chord, greedy, as in the next-chord test);
                            Music21 + the dictionary check the chord; then the teacher explains it
-  chord_lookup / concept   the teacher answers about one chord ("Show me C", "What is an A minor?") or a music word
-  learner_note / help      the teacher replies (a statement about the learner is also saved to session memory)
+  concept / learner_note   the teacher answers (a statement about the learner is also saved to session memory)
+  chord_lookup             the shape from the guitar dictionary, in fixed text; no model
+  help / out_of_scope      a fixed welcome or scope reply with example questions; no model
 Every model call gets the session's "Relevant learner context" block in its system prompt (settings.MEMORY_IN_PROMPT).
 A model error (for example out of GPU memory) never reaches the learner: the answer falls back to the Safe Default
 and the validation report names the error.
@@ -17,6 +21,7 @@ and the validation report names the error.
 
 import json
 import logging
+import re
 import time
 
 import settings  # noqa: F401  (puts model_code/ on the import path first)
@@ -36,6 +41,21 @@ NEXT_INSTRUCTION = "Predict the next chord in this beginner {genre} chord progre
 CHECKS = ["json schema (Pydantic)", "chord parse (Music21)", "allowed guitar chord dictionary",
           "beginner diatonic profile (Music21)", "Roman numerals (Music21)", "rule-engine checker (theory_facts)"]
 MAX_EXPLAIN_CHORDS = 12
+EXAMPLE_QUESTIONS = ("- Show me a G chord\n"
+                     "- Give me a beginner chord progression in G major\n"
+                     "- Explain G D Em C in G major\n"
+                     "- What comes after G D Em?")
+WELCOME_TEXT = ("Hi! I'm FretBot, your guitar buddy. I'm here to help you learn acoustic guitar chords, one small step "
+                f"at a time. Here are some things you can ask me:\n\n{EXAMPLE_QUESTIONS}")
+OUT_OF_SCOPE_TEXT = ("Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and "
+                     f"beginner music theory. Here are some things you can ask me:\n\n{EXAMPLE_QUESTIONS}")
+FAMOUS_PATTERNS = {("I", "V", "vi", "IV"): "one of the most popular progressions in pop music",
+                   ("I", "vi", "IV", "V"): "a classic progression from 1950s pop songs",
+                   ("I", "IV", "V"): "one of the most common progressions in rock and country"}
+# Shape claims theory_facts.check() does not read. They live here, on the live chat routes, because theory_facts.py is
+# the checker behind the paper's measured results and must stay as it was.
+_BARRE_CLAIM_RE = re.compile(rf"\bbarre chords?(?:\s+(?:like|such as))?\s+({tf.CHORD})(?![A-Za-z0-9#/])"
+                             rf"|(?<![A-Za-z0-9#/])({tf.CHORD}) (?:is|are) (?:also )?an? (?:\w+ )?barre chord")
 
 
 # ---- chord names and shapes ------------------------------------------------------------------------------
@@ -131,13 +151,111 @@ def answer_in_words(req, model, user_text, key, chords=None, extra=""):
             "report": report}
 
 
-def do_lookup(req, model, user_text, **_):
+def shape_problems(text, prog):
+    """Wrong shape claims the rule engine does not read: "No barre chords are needed" when the progression has one, and
+    "the barre chord D" or "D is a barre chord" when D is an open shape. No chords: nothing to compare with."""
+    problems = []
+    if tf.ALL_OPEN_RE.search(text):
+        problems += [{"type": "guitar_shape", "chord": c, "said": "open", "truth": "barre", "clause": ""}
+                     for c in dict.fromkeys(prog) if "/" not in c and c not in tf.OPEN_SHAPES]
+    for m in _BARRE_CLAIM_RE.finditer(text):
+        chord = m.group(1) or m.group(2)
+        if chord in tf.OPEN_SHAPES:
+            problems.append({"type": "guitar_shape", "chord": chord, "said": "barre", "truth": "open", "clause": ""})
+    return problems
+
+
+def spell_frets(frets):
+    return " ".join("x" if f < 0 else str(f) for f in frets)
+
+
+def lookup_text(chord):
+    """The chord's shape in plain words, from the guitar dictionary: correct by construction, no model."""
+    s = gc.shape(chord)
+    if chord in gc.EASIER:
+        kind = (f"This is the easy {chord}, a good first version for beginners. Your first finger lies across the two "
+                "thinnest strings at fret 1.")
+    elif s["type"] == "open":
+        kind = "It's an open chord, so some strings ring without a finger on them."
+    else:
+        kind = "It's a barre chord, so one finger presses more than one string."
+    parts = [f"Here is {chord} ({chord_name(chord)}). {kind}",
+             f"From the thickest string to the thinnest, play: {spell_frets(s['frets'])}\n"
+             "(x = don't play that string, 0 = play it open, a number = the fret to press)"]
+    if chord in gc.FULL_SHAPES:
+        parts.append(f"When this feels easy, try the full barre {chord}: {spell_frets(gc.FULL_SHAPES[chord]['frets'])}")
+    next_step = "Tip: play one string at a time and check that each note rings clearly."
+    related = related_chords(chord)
+    if related:
+        next_step += f" When you're ready, try it with {ap._join(related)}."
+    return "\n\n".join(parts + [next_step])
+
+
+def fixed_reply(text, report):
+    return {"status": "ok", "explanation": text, "text": text, "progression": [], "roman_numerals": [], "related": [],
+            "retry_count": 0, "report": report}
+
+
+def do_lookup(req, **_):
     chord = req.chords[0]
-    out = answer_in_words(req, model, user_text, chord_key(chord), [chord])
-    return dict(out, progression=[chord], roman_numerals=[], related=related_chords(chord), key=None)
+    text = lookup_text(chord)
+    return {"status": "ok", "key": None, "explanation": text, "text": text, "progression": [chord],
+            "roman_numerals": [], "related": related_chords(chord), "retry_count": 0,
+            "report": {"source": "chord dictionary"}}
 
 
-def do_generation(req, model, memory_records, user_text, **_):
+def build_around(key, required):
+    """The Safe Default of a request with named chords: the home chord, those chords, and common chords of the key
+    until the progression has 3 different chords."""
+    prog = list(dict.fromkeys([tf.key_chord_names(key, tf.KEY_CHORDS)[0]] + required))
+    for chord in ap.fallback_progression(key):
+        if len(prog) < ap.MIN_DISTINCT and chord not in prog:
+            prog.append(chord)
+    return prog
+
+
+def generate_around(req, model, user_text, **rest):
+    """"Give me a progression with D and E": the model tries to write one that uses the chords, under the same checks
+    as any generated progression (3-8 chords, 3 different, in the key, in the dictionary). Chords that fit no one key
+    cannot make a beginner progression, so the answer explains them instead and says so."""
+    required, key, note = req.must_include, req.key, ""
+    if not key:
+        key, req.key_source = infer_key(required), "inferred"
+        note = f"\n\n(You did not name a key, so I used {key}, a key that fits these chords.)"
+    if ap.check_progression(build_around(key, required), key):
+        req.chords, req.key, req.key_source = required, key, req.key_source
+        out = do_explanation(req, model, user_text, **rest)
+        extra = f"\n\n({ap._join(required)} can't all go in one beginner progression in {key}, so I explained them.)"
+        return dict(out, intent="progression_explanation", note=out["note"] + extra)
+    question = ap.app_question(key, f"Give me a beginner chord progression in {key} that uses {ap._join(required)} and "
+                                    "explain it.")
+    prog, rejected = None, []
+    for _ in range(ap.MAX_TRIES):
+        candidate = ap.read_progression(model.progression(question, ap.progression_prefix(key)))
+        why = ap.check_progression(candidate, key)
+        if not why and not set(required) <= set(candidate):
+            why = f"missing {ap._join([c for c in required if c not in candidate])}"
+        if not why:
+            prog = candidate
+            break
+        rejected.append(why)
+        if model.error:
+            break
+    source = "model" if prog else "fallback"
+    prog = prog or build_around(key, required)
+    text, report, retries, status = explain(model, key, prog, user_text)
+    status = status if source == "model" else "safe_default"
+    retries += max(0, len(rejected) + (source == "model") - 1)
+    report = dict(report, checks=CHECKS, progression={"source": source, "must_include": required, "rejected": rejected,
+                                                      "model_tries": len(rejected) + (source == "model")})
+    report["schema_errors"] = ap.schema_errors(ap.app_answer(key, prog, text, status, retries, report))
+    return {"status": status, "key": key, "progression": prog, "roman_numerals": m21g.roman_numerals(prog, key),
+            "explanation": text, "text": text, "note": note, "retry_count": retries, "report": report}
+
+
+def do_generation(req, model, memory_records, user_text, **rest):
+    if req.must_include:
+        return generate_around(req, model, user_text, memory_records=memory_records, **rest)
     key, note = req.key, ""
     if not key:
         for r in memory_records:  # the key the learner has been practising in (session memory)
@@ -153,12 +271,22 @@ def do_generation(req, model, memory_records, user_text, **_):
         return [model.progression(q, p) for q, p in zip(questions, prefixes)]
 
     def write_explanations(questions, attempt):
-        # the teacher answers the learner's own message; the checker still reads the question's facts
-        return [model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT) for q in questions]
+        # the teacher answers the learner's own message; the checker still reads the question's facts. A wrong shape
+        # claim comes back empty, so answer_questions (the paper's code, unchanged) rejects it and tries again.
+        texts = []
+        for q in questions:
+            text = model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT)
+            problems = shape_problems(text, tf.extract_progression_chords(q["input"]))
+            shape_rejected.extend(p["chord"] for p in problems)
+            texts.append("" if problems else text)
+        return texts
 
+    shape_rejected = []
     res = ap.answer_questions([item], write_progressions, write_explanations)[0]
     answer = json.loads(res["answer"])
     report = dict(answer["validation_report"], final_errors=res["final_errors"], schema_errors=res["schema_errors"])
+    if shape_rejected:
+        report["shape_claims_rejected"] = shape_rejected
     if req.genre:
         report["genre_note"] = ("version 1 keeps the evaluated app question, which has no genre: the genre is "
                                 "recorded but not given to the model")
@@ -174,11 +302,12 @@ def explain(model, key, prog, instruction):
     `prog` (or, with no chords, the key's own chords as facts). Returns (explanation, report, retries, status)."""
     facts_of = f"key: {key}; progression: {' - '.join(prog)}" if prog else f"key: {key}; difficulty: beginner"
     question = {"instruction": instruction, "input": tf.add_facts(facts_of), "output": ""}
+    named = prog or []
     prog = prog or ap.fallback_progression(key)
     rejected, text = [], None
     for _ in range(ap.MAX_TRIES):
         candidate = model.explanation(question, system=TEACHER_PROMPT)
-        errors = ap.explanation_problems(candidate, question["input"], key)
+        errors = ap.explanation_problems(candidate, question["input"], key) + shape_problems(candidate, named)
         bad = not candidate.strip() or candidate.lstrip().startswith("{")
         if errors or bad:
             rejected.append(sorted({e["type"] if "type" in e else e["check"] for e in errors}) or ["no plain-text answer"])
@@ -275,30 +404,97 @@ def do_note(req, model, user_text, **_):
     return dict(out, progression=[], roman_numerals=[], related=[])
 
 
-def do_help(req, model, user_text, **_):
-    extra = ""
-    if req.unsupported:
-        extra = (f"{', '.join(dict.fromkeys(req.unsupported))} is not one of the beginner chords in the facts; "
-                 f"suggest an easier chord from the facts instead.")
-    out = answer_in_words(req, model, user_text, req.key or "C major", extra=extra)
-    return dict(out, progression=[], roman_numerals=[], related=[])
+def do_help(req, **_):
+    """A greeting or a guitar message with no task: a fixed welcome, no model. A chord outside the beginner dictionary
+    ("Cadd9") gets the simple chord on the same root instead."""
+    if not req.unsupported:
+        return fixed_reply(WELCOME_TEXT, {"source": "fixed text"})
+    chord = req.unsupported[0]
+    simple = re.match(r"[A-G][#b]?(?:m(?!aj))?", chord).group(0)
+    text = (f"{chord} isn't one of my beginner chords yet, so let's start with {simple}, which is easier. "
+            f"Ask me \"Show me {simple}\" and I'll light it up on the fretboard.")
+    return fixed_reply(text, {"source": "fixed text", "unsupported": list(dict.fromkeys(req.unsupported))})
 
 
-def compose_text(intent, out):
-    """The chat text: the chords (for a progression answer), then the model's checked answer."""
+def do_out_of_scope(req, **_):
+    """A message that is not about guitar, chords or music theory: it says so first, then shows what to ask; no model."""
+    return fixed_reply(OUT_OF_SCOPE_TEXT, {"source": "fixed text", "scope": "out_of_scope"})
+
+
+def famous_pattern(nums):
+    """What can honestly be said about a progression's numerals, or None. Only these well-known patterns get a claim."""
+    return FAMOUS_PATTERNS.get(tuple(re.sub(r"(maj7|7)$", "", n) for n in nums))
+
+
+def opening(intent, out, req):
+    """FretBot's first line, written by the program: it reacts to what was asked, using only computed facts."""
+    prog = out.get("progression") or []
+    arrow = " – ".join(prog)
+    if intent == "concept":
+        return "Good question! Let's keep it simple."
+    if intent == "learner_note":
+        return "Thanks for telling me, that helps!"
+    if intent == "next_chord":
+        return f"Good thinking! After {' – '.join(prog[:-1])}, try {prog[-1]}."
+    if intent == "progression_generation":
+        required = (out.get("report") or {}).get("progression", {}).get("must_include")
+        if required:
+            return f"Great idea! Here's a progression in {out['key']} that uses {ap._join(required)}."
+        return f"Here's a good one to start with in {out['key']}!"
+    if req.focus and req.focus in prog:
+        return f"Good question! Let's see what {req.focus} does in {arrow}."
+    if req.uses_last:
+        return "Sure, let's go through it together."
+    famous = famous_pattern(out.get("roman_numerals") or [])
+    return f"Nice choice! {arrow} is {famous}." if famous else f"Nice choice! Let's look at {arrow} in {out['key']}."
+
+
+def closing(intent, out):
+    """FretBot's last line: one concrete next step. It warns about a barre chord only when the dictionary says one is."""
+    if intent == "concept":
+        return "Want to see it on the fretboard? Ask me to show you a chord, like \"Show me a G chord\"."
+    if intent == "learner_note":
+        return "Want to put it to use? Ask me for a beginner progression, like \"Give me a progression in G major\"."
+    chords = [c for c in dict.fromkeys(out.get("progression") or []) if gc.shape(c)]
+    if not chords:
+        return ""
+    opens = [c for c in chords if gc.shape(c)["type"] == "open"]
+    barres = [c for c in chords if gc.shape(c)["type"] == "barre"]
+    start = (opens or barres)[:2]
+    step = f"Want to try it? Start with {ap._join(start)}"
+    later = [c for c in opens + barres if c not in start]
+    step += f", then add {ap._join(later)} when you're comfortable." if later else ", and switch slowly between them." \
+        if len(start) > 1 else ", and take your time with it."
+    if barres:
+        verb = "is a barre chord" if len(barres) == 1 else "are barre chords"
+        step += f" {ap._join(barres)} {verb}, so go easy on your hand."
+    return step
+
+
+def compose_text(intent, out, req):
+    """The chat text: FretBot's opening, the chords (for a progression answer), the model's checked answer unchanged,
+    and FretBot's closing. Lookups and fixed replies are already whole."""
     prog, nums, note = out.get("progression") or [], out.get("roman_numerals") or [], out.get("note", "")
+    if intent in ("chord_lookup", "help", "out_of_scope"):
+        return out["explanation"] + note
+    first, last = opening(intent, out, req), closing(intent, out)
+    last = f"\n\n{last}" if last else ""
     if intent in ("progression_generation", "progression_explanation", "next_chord") and prog:
         head = f"Chords: {numerals_text(prog, nums)}"
-        if (out.get("report") or {}).get("progression", {}).get("source") == "fallback":
+        progression = (out.get("report") or {}).get("progression", {})
+        if progression.get("source") == "fallback" and progression.get("must_include"):
+            head += ("\n(The model's own chord ideas did not pass the checks with your chords, so I built this "
+                     "progression around them.)")
+        elif progression.get("source") == "fallback":
             head += ("\n(The model's own chord ideas did not pass the music-theory checks, so these are a common "
                      "progression in this key.)")
-        return f"{head}\n\n{out['explanation']}{note}"
-    return out["explanation"] + note
+        return f"{first}\n\n{head}\n\n{out['explanation']}{note}{last}"
+    return f"{first}\n\n{out['explanation']}{note}{last}"
 
 
 HANDLERS = {"chord_lookup": do_lookup, "progression_generation": do_generation,
             "progression_explanation": do_explanation, "next_chord": do_next_chord, "concept": do_concept,
-            "learner_note": do_note, "help": do_help}
+            "learner_note": do_note, "help": do_help, "out_of_scope": do_out_of_scope}
 
 
 def answer(body, engine, memory):
@@ -339,15 +535,18 @@ def answer(body, engine, memory):
     display = out.get("display") or (prog[0] if prog else None)
     related = out.get("related") if "related" in out else list(dict.fromkeys(c for c in prog if c != display))
 
-    text = compose_text(intent, out)
+    text = compose_text(intent, out, req)
     t = time.perf_counter()
     progression_answer = intent in ("progression_generation", "progression_explanation", "next_chord")
     memory.add_turn(sid, "assistant", text,
                     answer={"key": out.get("key"), "progression": prog} if progression_answer and prog else None)
     memory.compress_if_needed(sid)
     write_ms += (time.perf_counter() - t) * 1000
-    log.info("generate intent=%s status=%s model_calls=%d ms=%.0f", intent, out["status"], model.calls,
-             (time.perf_counter() - t0) * 1000)
+    # why the guardrail rejected the model's tries: the reasons only, never the learner's message
+    rejected = {part: report[part]["rejected"] for part in ("progression", "explanation", "next_chord")
+                if isinstance(report.get(part), dict) and report[part].get("rejected")}
+    log.info("generate intent=%s status=%s model_calls=%d ms=%.0f rejected=%s", intent, out["status"], model.calls,
+             (time.perf_counter() - t0) * 1000, rejected)
     return {"status": out["status"], "intent": intent, "key": out.get("key", req.key),
             "genre": out.get("genre", req.genre), "progression": prog, "roman_numerals": out["roman_numerals"],
             "explanation": out["explanation"], "chord_shapes": shapes_of(prog + (related or [])),

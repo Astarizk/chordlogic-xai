@@ -2,14 +2,16 @@
 the platform). The model is never asked to classify a request; it only writes the chords and explanations of the
 request the program has read.
 
-Intents (version 1):
+Intents:
   chord_lookup             "Show me a C chord", "How do I play Bm?"        -> the chord dictionary, no model
   progression_generation   "Give me a progression in G major"              -> the evaluated two-step pipeline
+                           "Give me a progression with D and E"            -> the model must use those chords
   progression_explanation  "Explain C G Am F", "Why does it sound sad?"    -> the explanation step, facts + checker
   next_chord               "What comes after C G Am?"                      -> the Stage 1 next-chord question
-  concept                  "What is an A minor?", "What does home mean?"   -> friendly.py's rule-written answers
-  learner_note             "I know G, C and D", "I like country"           -> saved to session memory, no model
-  help                     greetings and anything else                     -> a fixed help text
+  concept                  "What is an A minor?", "What does home mean?"   -> the model, with the facts, and the checker
+  learner_note             "I know G, C and D", "I like country"           -> saved to session memory; the model replies
+  help                     greetings and guitar messages with no task      -> a fixed welcome text, no model
+  out_of_scope             "Who won the game?", "Make me a sandwich"       -> a fixed scope reply, no model
 """
 
 # =====================================================================================================
@@ -30,25 +32,49 @@ import guitar_chords as gc
 import theory_facts as tf
 
 INTENTS = ("chord_lookup", "progression_generation", "progression_explanation", "next_chord", "concept", "learner_note",
-           "help")
+           "help", "out_of_scope")
 GENRES = ("pop", "rock", "country")
 EXPLANATION_TYPES = ("function", "steps", "why", "role", "numeral")
 
 NUMERAL = r"(?:b|#)?(?:VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(?:maj7|7)?"
 _KEY_WORD_RE = re.compile(r"(?<![A-Za-z0-9#/])([A-Ga-g])(#|b|-sharp| sharp|-flat| flat)?\s?(major|minor|maj|min)\b",
                           re.I)
-_KEY_SHORT_RE = re.compile(r"\b(?:in|key of|key)\s+(?:the\s+key\s+of\s+)?([A-G][#b]?)(m)?(?![A-Za-z0-9#/])")
+# A key name cannot be followed by another chord name: "in G D Em C" is a list of chords, not the key of G.
+_KEY_SHORT_RE = re.compile(r"\b(?:in|key of|key)\s+(?:the\s+key\s+of\s+)?([A-G][#b]?)(m)?(?![A-Za-z0-9#/])"
+                           r"(?!\s+[A-G][#b]?(?:maj7|m7|m|7)?(?:/[A-G][#b]?)?(?:\s|,|-|\?|\.|$))")
 _NUMERAL_SEQ_RE = re.compile(rf"(?<![A-Za-z#]){NUMERAL}(?:\s*[-–—,]\s*{NUMERAL})+(?![A-Za-z0-9])")
 _NUMERAL_ASK_RE = re.compile(rf"(?:\bnumeral\s+|\b(?:does|is)\s+(?:the\s+)?)({NUMERAL})(?![A-Za-z0-9])"
                              rf"|(?<![A-Za-z#])({NUMERAL})\s+(?:chord\s+)?(?:mean|stand|refer|point)")
 _UNSUPPORTED_RE = re.compile(r"(?<![A-Za-z0-9#/])[A-G][#b]?(?:m|maj)?(?:add\d+|sus\d?|dim7?|aug|m7b5|6|9|11|13|°|\+)"
                              r"(?![A-Za-z0-9])")
-_FOCUS_RE = re.compile(rf"(?:role of|purpose of|function of|job of|what does|why is|why does this progression include"
-                       rf"|what part does|how does|what is)\s+(?:the\s+)?({tf.CHORD})(?:\s+chord)?\b"
+# Only the question words ignore case: a chord name must keep its capital ("a" is not the chord A).
+_FOCUS_RE = re.compile(rf"(?i:role of|purpose of|function of|job of|what does|why is|why does this progression include"
+                       rf"|what part does|how does|what is)\s+(?i:the\s+)?({tf.CHORD})(?:\s+chord)?\b"
                        rf"(?=\s+(?:do|play|mean|used|fit|work|add|chord|in|here|$)|[?.!,]|$)")
 
-_HELP_RE = re.compile(r"^\s*(?:hi|hello|hey|hola|good (?:morning|afternoon|evening)|help|what can you do|thanks?|"
-                      r"thank you)\b", re.I)
+_HELP_RE = re.compile(r"^\s*(?:hi|hello|hey|hola|kumusta|good (?:morning|afternoon|evening)|help|what can you do|"
+                      r"thanks?|thank you)\b", re.I)
+# ---- the scope check: is the message about guitar, chords or music theory? (read before any model call)
+_MUSIC_RE = re.compile(r"\b(?:guitars?|acoustic|chords?|progressions?|frets?|fretboard|barres?|strum\w*|picking|capo|"
+                       r"tun(?:e|es|ing)|scales?|keys?|music\w*|theory|songs?|riffs?|notes?|melod\w+|harmon\w*|rhythm|"
+                       r"beats?|tempo|tabs?|tablature|strings?|finger\w*|numerals?|major|minor|tonic|dominant|"
+                       r"subdominant|cadence|sounds?|mood|beginners?|new to this|starting out|just started)\b", re.I)
+_FILLER_WORDS = frozenset(
+    "a about again am an and are at be can could do does explain fretbot for good hello help hey hi hola how i im in is it "
+    "kumusta me more morning afternoon evening much my next of on please po simple simpler simply so tell thank thanks "
+    "that the there these this those to u what whats when why with you your comes come after means mean feel feels sad "
+    "happy bright make lot give show play something anything one suggest recommend".split())
+_CONCEPT_ASK_RE = re.compile(r"\b(?:means?|meaning|define|definition|relative to|understand)\b", re.I)
+# ---- progression requests: a word for a progression, or a verb that makes one and something to make
+_PROGRESSION_ASK_RE = re.compile(r"\b(?:progressions?|chords? (?:for|to|in)|chord (?:changes|sequence|pattern)|"
+                                 r"go (?:well )?together)\b", re.I)
+_BUILD_RE = re.compile(r"\b(?:give me|suggest|recommend|generate|create|make (?:me|us|a|an|some)|write|compose|"
+                       r"practi[cs]e|what (?:can|should|could) i play)\b", re.I)
+_BUILD_OBJECT_RE = re.compile(r"\b(?:chords?|songs?|riffs?|tunes?|something|anything|one)\b", re.I)
+_USE_CHORDS_RE = re.compile(r"\b(?:use|uses|using|with|include|includes|including|contains?|containing|around|"
+                            r"featur\w+)\b", re.I)
+_ABOUT_CHORDS_RE = re.compile(r"\b(?:explanation|meaning|analysis|breakdown)\b", re.I)
+MAX_REQUIRED_CHORDS = 7  # room for the home chord in a progression of at most 8
 _NEXT_RE = re.compile(r"\b(?:next chord|what comes (?:next|after)|comes next|what (?:chord )?(?:should|could|would|can)"
                       r" (?:come|go|follow)|follows?|after|predict|continue)\b", re.I)
 _EXPLAIN_RE = re.compile(r"\b(?:explain|why|what job|jobs?|function|role|analy[sz]e|analysis|step[- ]by[- ]step|"
@@ -103,6 +129,7 @@ class Request:
     concepts: list[str] = field(default_factory=list)  # CONCEPTS ids the message asks about
     subject: str | None = None          # "What is an A minor?" -> "Am" (the chord asked about)
     subject_key: str | None = None      # ... and "A minor" when it was named like a key
+    must_include: list[str] = field(default_factory=list)  # "a progression with D and E": chords the answer must use
 
 
 def normalize(text):
@@ -208,6 +235,43 @@ def infer_key(chords):
     return max(keys, key=score)
 
 
+def _content_words(text):
+    return [w for w in re.findall(r"[a-z']+", text.lower().replace("'", "")) if w not in _FILLER_WORDS]
+
+
+def is_pure_greeting(text):
+    """A greeting or a request for help and nothing else ("Hi there!", not "Hi, who won the game?")."""
+    return bool(_HELP_RE.match(text)) and not _content_words(text)
+
+
+def on_topic(text, chord_text, keys, chords, unsupported):
+    """The scope check: True if the message is about guitar, chords or music theory. A key name alone does not count
+    when other words are left ("the best Pokemon in C major"). Short follow-ups such as "What comes next?" count."""
+    if chords or unsupported or _MUSIC_RE.search(chord_text) or _NUMERAL_SEQ_RE.search(chord_text):
+        return True
+    words = _content_words(chord_text)
+    if keys and (not words or _NUMERAL_ASK_RE.search(chord_text)):
+        return True
+    concepts = find_concepts(text)
+    if concepts and (_CONCEPT_ASK_RE.search(text) or len(words) <= 1):
+        return True
+    if find_genre(text) and _STATEMENT_RE.search(text):
+        return True
+    return not words and bool(_NEXT_RE.search(text) or _EXPLAIN_RE.search(text) or _THIS_RE.search(text))
+
+
+def asks_to_build_with(text, chords, explain):
+    """"Give me a progression with D and E": build a new progression that uses the chords, not explain them."""
+    if not chords or len(set(chords)) > MAX_REQUIRED_CHORDS or _ABOUT_CHORDS_RE.search(text):
+        return False
+    build, asked = _BUILD_RE.search(text), _PROGRESSION_ASK_RE.search(text)
+    if explain and not build:
+        return False
+    if len(set(chords)) == 1:  # "Give me a G chord" is a lookup
+        return bool(asked and (build or _USE_CHORDS_RE.search(text)))
+    return bool(build or (asked and _USE_CHORDS_RE.search(text)))
+
+
 def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
@@ -223,6 +287,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.key, req.key_source = key, "request"
     elif found_key:
         req.key, req.key_source = found_key, "text"
+    if not (task_type or key or is_pure_greeting(t) or on_topic(t, chord_text, keys, chords, req.unsupported)):
+        req.intent = "out_of_scope"
+        return req
 
     seq = _NUMERAL_SEQ_RE.search(chord_text)
     if seq and not chords and req.key:
@@ -250,6 +317,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.intent = "next_chord"
     elif numeral and req.key and len(chords) < 2:
         req.intent, req.numeral, req.explanation_type = "progression_explanation", numeral, "numeral"
+    elif asks_to_build_with(t, chords, explain):
+        req.intent, req.must_include, chords = "progression_generation", list(dict.fromkeys(chords)), []
     elif (req.concepts or req.subject) and _ASK_RE.search(t) and len(chords) < 2 and not _GENERATE_RE.search(t) \
             and not (has_last and req.subject in last["progression"] and not req.subject_key):  # "What does Em do here?"
         req.intent = "concept"  # "What is an A minor?", "What does 'relative to home' mean?"
@@ -262,9 +331,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             req.intent, req.focus, req.uses_last = "progression_explanation", chords[0], True
         else:
             req.intent = "chord_lookup"
-    elif explain and has_last and (_THIS_RE.search(t) or not prog_words):
-        req.intent, req.uses_last = "progression_explanation", True
-    elif prog_words or req.key:
+    elif explain and has_last and not _GENERATE_RE.search(t) and (_THIS_RE.search(t) or not prog_words):
+        req.intent, req.uses_last = "progression_explanation", True  # "give me one and explain it" asks for a new one
+    elif _PROGRESSION_ASK_RE.search(t) or (_BUILD_RE.search(t) and (req.key or _BUILD_OBJECT_RE.search(t))):
         req.intent = "progression_generation"
 
     if req.intent == "next_chord" and not chords and has_last:
