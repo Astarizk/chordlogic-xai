@@ -1,0 +1,1037 @@
+[
+ {
+  "q": "please teach me",
+  "sec": 0.1,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "i have no prior language in guitar. please teach me",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "I have no knowledge in guitar",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Great, welcome! Here's a simple way to start:\n\n1. Tune your guitar first. A free tuner app makes this easy.\n2. Learn two easy chords: Em and Am. Em uses just two fingers.\n3. Switch slowly between them for a few minutes every day. Slow and clean beats fast and messy.\n4. When that feels good, add C, G and D.\n\nWant to begin? Ask me \"Show me an Em chord\" and I'll light it up on the fretboard.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what does \"C major is its own place relative to home?\" mean",
+  "sec": 0.1,
+  "intent": "concept",
+  "key": "C major",
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Good question! Let's keep it simple.\n\nThe home chord, also called the tonic, is the chord where the music feels finished and at rest, like coming home. Every key has one. In C major the home chord is C, and in A minor it is Am. It gives the music a place to start from and come back to. The other chords move away from it and pull back to it, and ending on it makes the music feel finished. In C major, the home chord is C.\n\nWant to keep going? Try asking \"What is the dominant?\".",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "you said \"In C major, I is C, IV is F, V is G and vi is Am. They let you describe a progression in any key with the same numbers, so you can move it to another key easily.\" what is the C major",
+  "sec": 0.0,
+  "intent": "concept",
+  "key": "C major",
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "C"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Good question! Let's keep it simple.\n\nC is the C major chord. It's made of the notes C, E and G played together. Major chords sound bright and happy.\n\nOn guitar it's an open chord. From the thickest string to the thinnest, play: x 3 2 0 1 0\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nC major is also the name of a key: a family of chords built around C as home, such as C, Dm, Em, F, G and Am.\n\nIt's on the fretboard now. When you're ready, try it with F, G and Am.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "chrod thingy for the sad one",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [
+   "What is a chord?",
+   "What are the easiest beginner chords?",
+   "Give me a beginner chord progression in G major"
+  ],
+  "text": "I'm not sure what you mean. Did you mean:",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what is a chrod",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [
+   "What is a chord?",
+   "What are the easiest beginner chords?",
+   "Give me a beginner chord progression in G major"
+  ],
+  "text": "I'm not sure what you mean. Did you mean:",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "do my chores",
+  "sec": 0.0,
+  "intent": "out_of_scope",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and beginner music theory. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what is a cadence",
+  "sec": 0.0,
+  "intent": "concept",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Good question! Let's keep it simple.\n\nA cadence is the chord move at the end of a musical phrase, like a comma or a full stop in a sentence. A common one goes from the V chord to the I chord, so in C major, G goes to C. It tells your ear if the music is finished or has more to say. Landing on the home chord sounds finished, and stopping on the V chord sounds like it is waiting.\n\nWant to keep going? Try asking \"What is the dominant?\".",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "how about E minor",
+  "sec": 0.0,
+  "intent": "concept",
+  "key": "E minor",
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sure, here it is in E minor.\n\nIn E minor, a common cadence goes from B (V) to Em (i). It tells your ear if the music is finished or has more to say. Landing on the home chord sounds finished, and stopping on the V chord sounds like it is waiting.\n\nWant to keep going? Try asking \"What is the dominant?\".",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what is the roman numeral",
+  "sec": 0.0,
+  "intent": "concept",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Good question! Let's keep it simple.\n\nRoman numerals, like I, IV, V and vi, number the chords of a key by the scale note each one starts on. Capital letters are major chords and small letters are minor chords. In C major, I is C, IV is F, V is G and vi is Am. They let you describe a progression in any key with the same numbers, so you can move it to another key easily.\n\nWant to keep going? Try asking \"What is the home chord?\".",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "how about A major",
+  "sec": 0.1,
+  "intent": "concept",
+  "key": "A major",
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sure, here it is in A major.\n\nIn A major, I is A, ii is Bm, iii is C#m, IV is D, V is E and vi is F#m. They let you describe a progression in any key with the same numbers, so you can move it to another key easily.\n\nWant to keep going? Try asking \"What is the home chord?\".",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "show me G",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "G"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is G (G major). It's an open chord, so some strings ring without a finger on them.\n\nFrom the thickest string to the thinnest, play: 3 2 0 0 0 3\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with C, D and Em.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "how about D",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "D"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is D (D major). It's an open chord, so some strings ring without a finger on them.\n\nFrom the thickest string to the thinnest, play: x x 0 2 3 2\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with G, A and Bm.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "hi",
+  "sec": 0.0,
+  "intent": "help",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Hi! I'm FretBot, your guitar buddy. I'm here to help you learn acoustic guitar chords, one small step at a time. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what is Pokemon",
+  "sec": 0.0,
+  "intent": "out_of_scope",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [],
+  "nums": [],
+  "suggestions": [],
+  "text": "Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and beginner music theory. Here are some things you can ask me:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major\n- Explain G D Em C in G major\n- What comes after G D Em?",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "easy F chord",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "F"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is F (F major). This is the easy F, a good first version for beginners. Your first finger lies across the two thinnest strings at fret 1.\n\nFrom the thickest string to the thinnest, play: x x 3 2 1 1\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nWhen this feels easy, try the full barre F: 1 3 3 2 1 1\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with Bb, C and Dm.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "how to play D",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "D"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here is D (D major). It's an open chord, so some strings ring without a finger on them.\n\nFrom the thickest string to the thinnest, play: x x 0 2 3 2\n(x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: play one string at a time and check that each note rings clearly. When you're ready, try it with G, A and Bm.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "examples of barre chords",
+  "sec": 0.0,
+  "intent": "chord_lookup",
+  "key": null,
+  "status": "ok",
+  "model": "none",
+  "retry": 0,
+  "prog": [
+   "F",
+   "Bm",
+   "F#m",
+   "Bb",
+   "Cm"
+  ],
+  "nums": [],
+  "suggestions": [],
+  "text": "Here are some barre chords, where one finger presses more than one string:\n\n- F (the easy version): x x 3 2 1 1\n- Bm: x 2 4 4 3 2\n- F#m: 2 4 4 2 2 2\n- Bb: x 1 3 3 3 1\n- Cm: x 3 5 5 4 3\n\n(from the thickest string to the thinnest: x = don't play that string, 0 = play it open, a number = the fret to press)\n\nTip: Barre chords take practice, so start with the easy F and go slowly. Tap a chord below, or ask me \"Show me F\" to see it on the fretboard.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "give me a progression in G major with Roman numerals",
+  "sec": 81.4,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 2,
+  "prog": [
+   "G",
+   "Em",
+   "G",
+   "Am",
+   "D",
+   "G",
+   "Em",
+   "G"
+  ],
+  "nums": [
+   "I",
+   "vi",
+   "I",
+   "ii",
+   "V",
+   "I",
+   "vi",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – Em – G – Am – D – G – Em – G (I – vi – I – ii – V – I – vi – I)\n\nEverything here is measured against the home chord of G major. G is I, the tonic, the chord that feels like home. As the vi chord, Em is the relative minor, a softer and sadder partner of the home chord. Am is the ii chord, a pre-dominant chord that often leads to V. D is V, the dominant, it builds tension that pulls back to I. The overall effect tends to sound wistful and longing. Practice tip: start with the open shapes G, Em, Am and D, then work on playing the progression together.\n\nWant to try it? Start with G and Em, then add Am and D when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "G",
+    "Em",
+    "Gmaj7",
+    "Am7",
+    "D7",
+    "G",
+    "Em",
+    "Gmaj7"
+   ],
+   "shown": [
+    "G",
+    "Em",
+    "G",
+    "Am",
+    "D",
+    "G",
+    "Em",
+    "G"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 3,
+   "rejected": [
+    "fewer than 3 different chords",
+    "no readable chord list"
+   ]
+  },
+  "safe": false
+ },
+ {
+  "q": "how about A major",
+  "sec": 38.8,
+  "intent": "progression_generation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "A",
+   "Bm",
+   "E",
+   "A",
+   "Bm",
+   "E",
+   "A"
+  ],
+  "nums": [
+   "I",
+   "ii",
+   "V",
+   "I",
+   "ii",
+   "V",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in A major!\n\nChords: A – Bm – E – A – Bm – E – A (I – ii – V – I – ii – V – I)\n\nThis progression is in A major, and each chord has a clear job. A is the home chord (I), where the music feels at rest. Bm (ii) takes the music on a short trip away from home. E is the V chord, the one that makes you expect a return home. Overall, the progression tends to feel wistful and longing. Practice tip: start with the open shapes A and E, then work on the barre chord Bm.\n\nWant to try it? Start with A and E, then add Bm when you're comfortable. Bm is a barre chord, so go easy on your hand.",
+  "plain": null,
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "what about E minor",
+  "sec": 47.4,
+  "intent": "progression_generation",
+  "key": "E minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "Em",
+   "G",
+   "C",
+   "Bm",
+   "Em",
+   "G",
+   "C"
+  ],
+  "nums": [
+   "i",
+   "III",
+   "VI",
+   "v",
+   "i",
+   "III",
+   "VI"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in E minor!\n\nChords: Em – G – C – Bm – Em – G – C (i – III – VI – v – i – III – VI)\n\nEverything here is a barre chord, so take your time. Home base is Em, the i chord, where everything feels settled. G sits on III, the relative major, a brighter chord built on the third note of the scale. C (VI) is the submediant, a warm major chord. Bm is the v chord, the one that makes you expect a return home. Most listeners would call the feel wistful and longing. Practice tip: start with the open shapes Em, G and C, then work on the barre chord Bm.\n\nWant to try it? Start with Em and G, then add C and Bm when you're comfortable. Bm is a barre chord, so go easy on your hand.",
+  "plain": {
+   "model_wrote": [
+    "Em",
+    "G",
+    "Cmaj7",
+    "Cmaj7",
+    "Bm",
+    "Em",
+    "G",
+    "Cmaj7"
+   ],
+   "shown": [
+    "Em",
+    "G",
+    "C",
+    "Bm",
+    "Em",
+    "G",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a beginner chord progression in G major",
+  "sec": 33.7,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "C",
+   "Am",
+   "G",
+   "C"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "ii",
+   "I",
+   "IV"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – C – Am – G – C (I – IV – ii – I – IV)\n\nEverything here is a chord from G major. Home base is G, the I chord, where everything feels settled. C and Am move the music away from home. Most listeners would call the feel bright and calm. No barre chords are needed here, which makes it a great first progression to practice. Next, practice playing G, C and Am together.\n\nWant to try it? Start with G and C, then add Am when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "Gmaj7",
+    "C",
+    "Cmaj7",
+    "Am7",
+    "Gmaj7",
+    "C",
+    "Cmaj7"
+   ],
+   "shown": [
+    "G",
+    "C",
+    "Am",
+    "G",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a beginner chord progression in C major",
+  "sec": 69.2,
+  "intent": "progression_generation",
+  "key": "C major",
+  "status": "ok",
+  "model": "real",
+  "retry": 2,
+  "prog": [
+   "C",
+   "F",
+   "C",
+   "F",
+   "C",
+   "F",
+   "G",
+   "Am"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "I",
+   "IV",
+   "I",
+   "IV",
+   "V",
+   "vi"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in C major!\n\nChords: C – F – C – F – C – F – G – Am (I – IV – I – IV – I – IV – V – vi)\n\nEach chord in this C major progression plays a part in a small story of rest and movement. C is the home chord (I), where the music feels at rest. F is IV, the subdominant, it moves the music away from home. G is V, and it makes the music lean forward, wanting to go home. Am brings in a different color as vi: the relative minor, a softer and sadder partner of the home chord. Played together, they often come across as bright and lively. Tip: start with the open shapes C, G and Am, then work on the barre chord F.\n\nWant to try it? Start with C and G, then add Am and F when you're comfortable. F has an easy version (x x 3 2 1 1), so start there.",
+  "plain": {
+   "model_wrote": [
+    "C",
+    "F",
+    "C",
+    "F",
+    "C",
+    "F",
+    "G",
+    "Am7"
+   ],
+   "shown": [
+    "C",
+    "F",
+    "C",
+    "F",
+    "C",
+    "F",
+    "G",
+    "Am"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 3,
+   "rejected": [
+    "fewer than 3 different chords",
+    "fewer than 3 different chords"
+   ]
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a happy progression for a beginner",
+  "sec": 50.4,
+  "intent": "progression_generation",
+  "key": "C major",
+  "status": "ok",
+  "model": "real",
+  "retry": 1,
+  "prog": [
+   "C",
+   "Am",
+   "F",
+   "C",
+   "Am",
+   "F",
+   "C"
+  ],
+  "nums": [
+   "I",
+   "vi",
+   "IV",
+   "I",
+   "vi",
+   "IV",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in C major!\n\nChords: C – Am – F – C – Am – F – C (I – vi – IV – I – vi – IV – I)\n\nEach chord in this C major progression plays a part in a small story of rest and movement. C (I) is home, the place the progression keeps returning to. Am adds color as the vi chord, the relative minor, a softer and sadder partner of the home chord. With F, the IV chord, the progression leaves home for a moment. Practice tip: start with the open shapes C and Am, then work on the barre chord F.\n\nYou asked for something happy. C major is a major key, which usually sounds bright and happy, so it fits.\n\n(You did not name a key, so I used C major.)\n\nWant to try it? Start with C and Am, then add F when you're comfortable. F has an easy version (x x 3 2 1 1), so start there.",
+  "plain": {
+   "model_wrote": [
+    "C",
+    "Am",
+    "Fmaj7",
+    "C",
+    "Am",
+    "Fmaj7",
+    "C"
+   ],
+   "shown": [
+    "C",
+    "Am",
+    "F",
+    "C",
+    "Am",
+    "F",
+    "C"
+   ]
+  },
+  "mood": {
+   "asked": "happy",
+   "sentence": "You asked for something happy. C major is a major key, which usually sounds bright and happy, so it fits.",
+   "dropped": [
+    "The overall effect tends to sound wistful and longing."
+   ]
+  },
+  "prog_report": {
+   "source": "model",
+   "model_tries": 2,
+   "rejected": [
+    "not 3-8 chords"
+   ]
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a sad progression",
+  "sec": 60.1,
+  "intent": "progression_generation",
+  "key": "A minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "F",
+   "G",
+   "Am",
+   "G",
+   "C",
+   "F",
+   "G",
+   "F"
+  ],
+  "nums": [
+   "VI",
+   "VII",
+   "i",
+   "VII",
+   "III",
+   "VI",
+   "VII",
+   "VI"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in A minor!\n\nChords: F – G – Am – G – C – F – G – F (VI – VII – i – VII – III – VI – VII – VI)\n\nMusicians use Roman numerals to number chords by the scale step they are built on. VI in A minor points to F, built on the sixth note of the scale; upper-case means it is a major chord. In this progression, it is the submediant, a warm major chord. G is VII, the subtonic, a major chord a whole step below the home chord that often leads to i or III. C adds color as the III chord, the relative major, a brighter chord built on the third note of the scale. Am is i, the tonic, the chord that feels like home. Tip: start with the open shapes G, Am and C, then work on the barre chord F.\n\nYou asked for something sad. A minor is a minor key, which usually sounds softer and sadder, so it fits.\n\n(You did not name a key, so I used A minor.)\n\nWant to try it? Start with G and Am, then add C and F when you're comfortable. F has an easy version (x x 3 2 1 1), so start there.",
+  "plain": {
+   "model_wrote": [
+    "F",
+    "G",
+    "Am",
+    "G",
+    "Cmaj7",
+    "Fmaj7",
+    "G",
+    "F"
+   ],
+   "shown": [
+    "F",
+    "G",
+    "Am",
+    "G",
+    "C",
+    "F",
+    "G",
+    "F"
+   ]
+  },
+  "mood": {
+   "asked": "sad",
+   "sentence": "You asked for something sad. A minor is a minor key, which usually sounds softer and sadder, so it fits.",
+   "dropped": [
+    "Overall, the progression tends to feel wistful and longing."
+   ]
+  },
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a sad progression in G major",
+  "sec": 48.8,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "C",
+   "Em",
+   "D",
+   "G",
+   "C",
+   "Em"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "vi",
+   "V",
+   "I",
+   "IV",
+   "vi"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – C – Em – D – G – C – Em (I – IV – vi – V – I – IV – vi)\n\nEverything here is measured against the home chord of G major. G is I, the home chord your ear keeps wanting to return to. With C, the IV chord, the progression leaves home for a moment. Em, the vi chord, is the relative minor, a softer and sadder partner of the home chord. D is V, and it makes the music lean forward, wanting to go home. Practice tip: start with the open shapes G, C, Em and D, then work on playing the progression together.\n\nYou asked for something sad, but G major is a major key, which usually sounds bright and happy. For a sadder sound, try E minor.\n\nWant to try it? Start with G and C, then add Em and D when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "G",
+    "Cmaj7",
+    "Em7",
+    "D7",
+    "G",
+    "Cmaj7",
+    "Em7"
+   ],
+   "shown": [
+    "G",
+    "C",
+    "Em",
+    "D",
+    "G",
+    "C",
+    "Em"
+   ]
+  },
+  "mood": {
+   "asked": "sad",
+   "sentence": "You asked for something sad, but G major is a major key, which usually sounds bright and happy. For a sadder sound, try E minor.",
+   "dropped": [
+    "A sad progression in G major.",
+    "This combination usually gives a wistful and longing mood."
+   ]
+  },
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a happy progression in E minor",
+  "sec": 64.0,
+  "intent": "progression_generation",
+  "key": "E minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 1,
+  "prog": [
+   "Em",
+   "C",
+   "D",
+   "Bm",
+   "Em",
+   "C",
+   "D"
+  ],
+  "nums": [
+   "i",
+   "VI",
+   "VII",
+   "v",
+   "i",
+   "VI",
+   "VII"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in E minor!\n\nChords: Em – C – D – Bm – Em – C – D (i – VI – VII – v – i – VI – VII)\n\nA beautiful progression in E minor! Everything here is measured against the home chord of E minor. Em is i, the home chord your ear keeps wanting to return to. As the VI chord, C is the submediant, a warm major chord. D adds color as the VII chord, the subtonic, a major chord a whole step below the home chord that often leads to i or III. Bm is v, and it makes the music lean forward, wanting to go home. Practice tip: start with the open shapes Em, C and D, then work on the barre chord Bm.\n\nYou asked for something happy, but E minor is a minor key, which usually sounds softer and sadder. For a brighter sound, try G major.\n\nWant to try it? Start with Em and C, then add D and Bm when you're comfortable. Bm is a barre chord, so go easy on your hand.",
+  "plain": null,
+  "mood": {
+   "asked": "happy",
+   "sentence": "You asked for something happy, but E minor is a minor key, which usually sounds softer and sadder. For a brighter sound, try G major.",
+   "dropped": [
+    "Together these chords tend to give a wistful and longing feel."
+   ]
+  },
+  "prog_report": {
+   "source": "model",
+   "model_tries": 2,
+   "rejected": [
+    "not 3-8 chords"
+   ]
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a happy progression with D and E",
+  "sec": 36.8,
+  "intent": "progression_generation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "D",
+   "E",
+   "A",
+   "E",
+   "A"
+  ],
+  "nums": [
+   "IV",
+   "V",
+   "I",
+   "V",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Great idea! Here's a progression in A major that uses D and E.\n\nChords: D – E – A – E – A (IV – V – I – V – I)\n\nEverything here is major, which sounds bright and hopeful. D is IV, the subdominant, it moves the music away from home. E is V, the dominant, it builds tension that pulls back to I. A is the home chord (I), where the music feels at rest. Practice tip: start with the open shapes D, E and A, then work on playing the progression together.\n\nYou asked for something happy. A major is a major key, which usually sounds bright and happy, so it fits.\n\n(You did not name a key, so I used A major, a key that fits these chords.)\n\nWant to try it? Start with D and E, then add A when you're comfortable.",
+  "plain": null,
+  "mood": {
+   "asked": "happy",
+   "sentence": "You asked for something happy. A major is a major key, which usually sounds bright and happy, so it fits.",
+   "dropped": [
+    "Together these chords tend to give a wistful and longing feel."
+   ]
+  },
+  "prog_report": {
+   "source": "model",
+   "must_include": [
+    "D",
+    "E"
+   ],
+   "rejected": [],
+   "model_tries": 1
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression with seventh chords in G major",
+  "sec": 50.3,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 1,
+  "prog": [
+   "G",
+   "C",
+   "Am",
+   "G",
+   "C",
+   "Am",
+   "G"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "ii",
+   "I",
+   "IV",
+   "ii",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – C – Am – G – C – Am – G (I – IV – ii – I – IV – ii – I)\n\nEverything here is a seventh chord in G major. G is I, the tonic, the chord that feels like home. C and Am move the music away from home. The overall effect tends to sound wistful and longing. No barre chords are needed here, which makes it a great first progression to practice. Next, practice playing G, C and Am together for a strong feel.\n\nWant to try it? Start with G and C, then add Am when you're comfortable.",
+  "plain": null,
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 2,
+   "rejected": [
+    "not 3-8 chords"
+   ]
+  },
+  "safe": false
+ },
+ {
+  "q": "role of D in a D to E progression",
+  "sec": 28.2,
+  "intent": "progression_explanation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "D",
+   "E"
+  ],
+  "nums": [
+   "IV",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Good question! Let's see what D does in D – E.\n\nChords: D – E (IV – V)\n\nD (IV in A major) is the subdominant, it moves the music away from home. It usually hands over to E. As the V chord, E adds tension that the ear wants resolved. Played together, they often come across as bright and lively. No barre chords are needed here, which makes it a great first progression to practice. Next, think about the overall feel of the progression: wistful and longing.\n\n(You did not name a key, so I read these chords in A major.)\n\nWant to try it? Start with D and E, and switch slowly between them.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "what is the role of D in G D Em C in G major",
+  "sec": 37.1,
+  "intent": "progression_explanation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "D",
+   "Em",
+   "C"
+  ],
+  "nums": [
+   "I",
+   "V",
+   "vi",
+   "IV"
+  ],
+  "suggestions": [],
+  "text": "Good question! Let's see what D does in G – D – Em – C.\n\nChords: G – D – Em – C (I – V – vi – IV)\n\nIn this G major progression, D works as V: the dominant, it builds tension that pulls back to I. Listen for how it moves on to Em. G is I, the tonic, the chord that feels like home. The vi chord here is Em: the relative minor, a softer and sadder partner of the home chord. C is IV, the subdominant, it moves the music away from home. Overall, the progression tends to feel wistful and longing. Guitar tip: all of these are open chords, so you can practice the changes right away.\n\nWant to try it? Start with G and D, then add Em and C when you're comfortable.",
+  "plain": null,
+  "mood": null,
+  "prog_report": null,
+  "safe": false
+ },
+ {
+  "q": "I'm new, give me a progression",
+  "sec": 37.9,
+  "intent": "progression_generation",
+  "key": "C major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "Am",
+   "F",
+   "C",
+   "F",
+   "C"
+  ],
+  "nums": [
+   "vi",
+   "IV",
+   "I",
+   "IV",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in C major!\n\nChords: Am – F – C – F – C (vi – IV – I – IV – I)\n\nHere is a progression in C major. In C major, Am is the vi chord: the relative minor, a softer and sadder partner of the home chord. F moves the music away from home (the subdominant). C (I) is home, the place the progression keeps returning to. Played together, they often come across as wistful and longing. Practice tip: start with the open shapes Am and C, then work on the barre chord F.\n\n(You did not name a key, so I used C major.)\n\nWant to try it? Start with Am and C, then add F when you're comfortable. F has an easy version (x x 3 2 1 1), so start there.",
+  "plain": {
+   "model_wrote": [
+    "Am7",
+    "Fmaj7",
+    "C",
+    "Fmaj7",
+    "C"
+   ],
+   "shown": [
+    "Am",
+    "F",
+    "C",
+    "F",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ }
+]

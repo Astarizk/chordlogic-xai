@@ -1,0 +1,497 @@
+[
+ {
+  "q": "give me a progression in G major",
+  "sec": 38.6,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "C",
+   "Em",
+   "C"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "vi",
+   "IV"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – C – Em – C (I – IV – vi – IV)\n\nA beautiful progression in G major! Everything here is measured against the home chord of G major. G is the home chord (I), where the music feels at rest. C (IV) takes the music on a short trip away from home. Em sits on vi, the relative minor, a softer and sadder partner of the home chord. Overall, the progression tends to feel wistful and longing.\n\nWant to try it? Start with G and C, then add Em when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "G",
+    "C",
+    "Em7",
+    "Cmaj7"
+   ],
+   "shown": [
+    "G",
+    "C",
+    "Em",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in G major",
+  "sec": 52.6,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "Am",
+   "C",
+   "Em",
+   "D",
+   "G",
+   "Am",
+   "C"
+  ],
+  "nums": [
+   "I",
+   "ii",
+   "IV",
+   "vi",
+   "V",
+   "I",
+   "ii",
+   "IV"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – Am – C – Em – D – G – Am – C (I – ii – IV – vi – V – I – ii – IV)\n\nMusicians use Roman numerals to number chords by the scale step they are built on. I in G major points to G, built on the first note of the scale; upper-case means it is a major chord. Here, it is the tonic, the home chord where the music feels at rest. Am and C take the music away from home for a while. Em sits on vi, the relative minor, a softer and sadder partner of the home chord. D is V, and it makes the music lean forward, wanting to go home. Overall, the progression tends to feel wistful and longing. Next, practice playing Am, C, Em, D and G together.\n\nWant to try it? Start with G and Am, then add C, Em and D when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "G",
+    "Am7",
+    "C",
+    "Em",
+    "D",
+    "G",
+    "Am7",
+    "C"
+   ],
+   "shown": [
+    "G",
+    "Am",
+    "C",
+    "Em",
+    "D",
+    "G",
+    "Am",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in G major",
+  "sec": 44.4,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "Am",
+   "G",
+   "Em",
+   "D",
+   "G"
+  ],
+  "nums": [
+   "I",
+   "ii",
+   "I",
+   "vi",
+   "V",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – Am – G – Em – D – G (I – ii – I – vi – V – I)\n\nEverything here is measured against the home chord of G major. G is I, the tonic, the chord that feels like home. Am (ii) takes the music on a short trip away from home. Em brings in a different color as vi: the relative minor, a softer and sadder partner of the home chord. D is the V chord, the one that makes you expect a return home. The overall effect tends to sound wistful and longing.\n\nWant to try it? Start with G and Am, then add Em and D when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "G",
+    "Am",
+    "G",
+    "Em7",
+    "D7",
+    "G"
+   ],
+   "shown": [
+    "G",
+    "Am",
+    "G",
+    "Em",
+    "D",
+    "G"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in C major",
+  "sec": 45.8,
+  "intent": "progression_generation",
+  "key": "C major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "Am",
+   "C",
+   "G",
+   "Am",
+   "C",
+   "G",
+   "Am",
+   "C"
+  ],
+  "nums": [
+   "vi",
+   "I",
+   "V",
+   "vi",
+   "I",
+   "V",
+   "vi",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in C major!\n\nChords: Am – C – G – Am – C – G – Am – C (vi – I – V – vi – I – V – vi – I)\n\nA beautiful progression in C major! In C major, every chord here does one of a few jobs: home, away, tension or color. Am (vi) is the relative minor, a softer and sadder partner of the home chord. C is I, the home chord your ear keeps wanting to return to. G is the V chord, the one that makes you expect a return home. The overall effect tends to sound wistful and longing. Practice tip: start with the open shapes Am, C and G, then work on playing the progression from start to finish.\n\nWant to try it? Start with Am and C, then add G when you're comfortable.",
+  "plain": null,
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in G major",
+  "sec": 42.1,
+  "intent": "progression_generation",
+  "key": "G major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "G",
+   "C",
+   "D",
+   "G",
+   "C",
+   "D",
+   "G"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "V",
+   "I",
+   "IV",
+   "V",
+   "I"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in G major!\n\nChords: G – C – D – G – C – D – G (I – IV – V – I – IV – V – I)\n\nEverything here is simple. In G major, every chord here does one of a few jobs: home, away, tension or color. G is I, the home chord your ear keeps wanting to return to. C moves the music away from home (the subdominant). D is V, and it makes the music lean forward, wanting to go home. The overall effect tends to sound wistful and longing. Practice tip: start with the open shapes G, C and D, then work on playing the progression as a whole.\n\nWant to try it? Start with G and C, then add D when you're comfortable.",
+  "plain": null,
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in D major",
+  "sec": 43.2,
+  "intent": "progression_generation",
+  "key": "D major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "D",
+   "A",
+   "Em",
+   "D",
+   "Em",
+   "D",
+   "A",
+   "Em"
+  ],
+  "nums": [
+   "I",
+   "V",
+   "ii",
+   "I",
+   "ii",
+   "I",
+   "V",
+   "ii"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in D major!\n\nChords: D – A – Em – D – Em – D – A – Em (I – V – ii – I – ii – I – V – ii)\n\nA beautiful progression in D major. Everything here is measured against the home chord of D major. D is I, the home chord your ear keeps wanting to return to. A is the V chord, the one that makes you expect a return home. Em is ii, a pre-dominant chord that often leads to V. Overall, the progression tends to feel wistful and longing.\n\nWant to try it? Start with D and A, then add Em when you're comfortable.",
+  "plain": {
+   "model_wrote": [
+    "D",
+    "D",
+    "A",
+    "Em7",
+    "D",
+    "Em7",
+    "D",
+    "A",
+    "Em7"
+   ],
+   "shown": [
+    "D",
+    "A",
+    "Em",
+    "D",
+    "Em",
+    "D",
+    "A",
+    "Em"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in A major",
+  "sec": 58.3,
+  "intent": "progression_generation",
+  "key": "A major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "A",
+   "D",
+   "F#m",
+   "D",
+   "E"
+  ],
+  "nums": [
+   "I",
+   "IV",
+   "vi",
+   "IV",
+   "V"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in A major!\n\nChords: A – D – F#m – D – E (I – IV – vi – IV – V)\n\nMusicians use Roman numerals to number chords by the scale step they are built on. I in A major points to A, built on the first note of the scale; upper-case means it is a major chord. In this progression, it is the tonic, the home chord where the music feels at rest. D moves the music away from home (the subdominant). F#m adds color as the vi chord, the relative minor, a softer and sadder partner of the home chord. E is V, and it makes the music lean forward, wanting to go home. Played together, they often come across as wistful and calm. Practice tip: start with the open shapes A, D and E, then work on the barre chord F#m.\n\nWant to try it? Start with A and D, then add E and F#m when you're comfortable. F#m is a barre chord, so go easy on your hand.",
+  "plain": {
+   "model_wrote": [
+    "Amaj7",
+    "A",
+    "D",
+    "F#m",
+    "Dmaj7",
+    "E7"
+   ],
+   "shown": [
+    "A",
+    "D",
+    "F#m",
+    "D",
+    "E"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in E major",
+  "sec": 45.7,
+  "intent": "progression_generation",
+  "key": "E major",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "E",
+   "F#m",
+   "C#m",
+   "B",
+   "A",
+   "C#m"
+  ],
+  "nums": [
+   "I",
+   "ii",
+   "vi",
+   "V",
+   "IV",
+   "vi"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in E major!\n\nChords: E – F#m – C#m – B – A – C#m (I – ii – vi – V – IV – vi)\n\nEverything here is measured against the home chord of E major. E is I, the tonic, the chord that feels like home. F#m and A move the music away from home. C#m is vi, the relative minor, a softer and sadder partner of the home chord. B is V, and it makes the music lean forward, wanting to go home. This combination usually gives a wistful and longing mood. Practice tip: start with the open shapes E and A, then work on the barre chords F#m, C#m and B.\n\nWant to try it? Start with E and A, then add F#m, C#m and B when you're comfortable. F#m, C#m and B are barre chords, so go easy on your hand.",
+  "plain": null,
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in A minor",
+  "sec": 51.2,
+  "intent": "progression_generation",
+  "key": "A minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 0,
+  "prog": [
+   "F",
+   "Am",
+   "G",
+   "F",
+   "Am",
+   "G",
+   "F"
+  ],
+  "nums": [
+   "VI",
+   "i",
+   "VII",
+   "VI",
+   "i",
+   "VII",
+   "VI"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in A minor!\n\nChords: F – Am – G – F – Am – G – F (VI – i – VII – VI – i – VII – VI)\n\nMusicians use Roman numerals to number chords by the scale step they are built on. VI in A minor points to F, built on the sixth note of the scale; upper-case means it is a major chord. Here, it is the submediant, a warm major chord. As the i chord, Am is where the music comes to rest. G is VII, the subtonic, a major chord a whole step below the home chord that often leads to i or III. The overall effect tends to sound wistful and longing. Practice tip: start with the open shapes Am and G, then work on the barre chord F.\n\nWant to try it? Start with Am and G, then add F when you're comfortable. F has an easy version (x x 3 2 1 1), so start there.",
+  "plain": {
+   "model_wrote": [
+    "Fmaj7",
+    "Am",
+    "G",
+    "Fmaj7",
+    "Am",
+    "G",
+    "Fmaj7"
+   ],
+   "shown": [
+    "F",
+    "Am",
+    "G",
+    "F",
+    "Am",
+    "G",
+    "F"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 1,
+   "rejected": []
+  },
+  "safe": false
+ },
+ {
+  "q": "give me a progression in E minor",
+  "sec": 67.2,
+  "intent": "progression_generation",
+  "key": "E minor",
+  "status": "ok",
+  "model": "real",
+  "retry": 1,
+  "prog": [
+   "Em",
+   "C",
+   "D",
+   "Bm",
+   "C",
+   "B",
+   "Em",
+   "C"
+  ],
+  "nums": [
+   "i",
+   "VI",
+   "VII",
+   "v",
+   "VI",
+   "V",
+   "i",
+   "VI"
+  ],
+  "suggestions": [],
+  "text": "Here's a good one to start with in E minor!\n\nChords: Em – C – D – Bm – C – B – Em – C (i – VI – VII – v – VI – V – i – VI)\n\nA great progression to start with! In E minor, every chord here does one of a few jobs: home, away, tension or color. Em is i, the home chord your ear keeps wanting to return to. C brings in a different color as VI: the submediant, a warm major chord. D is VII, the subtonic, a major chord a whole step below the home chord that often leads to i or III. Bm and B build tension that pulls back toward the home chord. Together these chords tend to give a wistful and longing feel. Practice tip: start with the open shapes Em, C and D, then work on the barre chords Bm and B.\n\nWant to try it? Start with Em and C, then add D, Bm and B when you're comfortable. Bm and B are barre chords, so go easy on your hand.",
+  "plain": {
+   "model_wrote": [
+    "Em",
+    "C",
+    "D",
+    "Bm7",
+    "Cmaj7",
+    "B7",
+    "Em",
+    "Cmaj7"
+   ],
+   "shown": [
+    "Em",
+    "C",
+    "D",
+    "Bm",
+    "C",
+    "B",
+    "Em",
+    "C"
+   ]
+  },
+  "mood": null,
+  "prog_report": {
+   "source": "model",
+   "model_tries": 2,
+   "rejected": [
+    "fewer than 3 different chords"
+   ]
+  },
+  "safe": false
+ }
+]
