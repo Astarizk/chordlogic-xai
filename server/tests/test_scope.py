@@ -725,3 +725,77 @@ def test_rejected_reasons_are_logged(client, caplog):
     finally:
         server.STATE["engine"] = real
     assert any("guitar_shape" in r.getMessage() and "status=safe_default" in r.getMessage() for r in caplog.records)
+
+
+# ---- the review of the follow-ups and the beginner phrases
+from app import STATE  # noqa: E402
+
+
+@pytest.mark.parametrize("message,intent", [
+    ("I'm new, give me a progression", "progression_generation"),
+    ("I'm a beginner, give me a chord progression", "progression_generation"),
+    ("teach me a chord progression", "progression_generation"),
+    ("never played before, what should I practice", "help"),
+])
+def test_a_beginner_who_asks_for_something_gets_it(client, message, intent):
+    assert ask(client, message)["intent"] == intent
+
+
+@pytest.mark.parametrize("message", ["I\u2019m new", "I have no guitar experience", "i have no prior language in guitar",
+                                     "i have no prior language in guitar. please teach me", "im a beginner",
+                                     "I'm a newbie", "no knowledge of guitar"])
+def test_more_ways_to_say_i_am_a_beginner(counted, message):
+    d = ask(counted, message)
+    assert d["validation_report"]["topic"] == "start"
+    assert d["model"] == "none"
+
+
+def test_a_key_follow_up_after_a_chord_question_asks_about_the_new_key_not_an_older_term(counted):
+    sid = ask(counted, "what is the home chord")["session_id"]
+    ask(counted, "what is A major", sid)
+    d = ask(counted, "how about G major", sid)
+    assert d["displayChord"] == "G"
+    assert "G is the G major chord" in d["text"]
+
+
+@pytest.mark.parametrize("second,expected", [("how about d", "D"), ("what about em", "Em"), ("in a", "A")])
+def test_a_small_letter_follow_up_after_a_chord_shows_the_chord(counted, second, expected):
+    assert after(counted, "show me G", second)["displayChord"] == expected
+
+
+@pytest.mark.parametrize("message", ["how about d", "and a", "in a band", "how about you", "what about pizza"])
+def test_follow_up_words_with_nothing_to_follow_stay_out_of_scope(counted, message):
+    assert ask(counted, message)["intent"] == "out_of_scope"
+
+
+@pytest.mark.parametrize("second", ["what about A major then", "how about the A major instead?", "and in A major",
+                                    "in A major", "how about in the key of A major"])
+def test_more_ways_to_name_the_new_key(counted, second):
+    assert "In A major, the home chord is A" in after(counted, "what is the home chord", second)["text"]
+
+
+@pytest.mark.parametrize("message", ['explain "G D Em C Am F" in G major', 'explain "G - D - Em - C - Am" in G major'])
+def test_a_quoted_list_of_chords_is_not_ignored(client, message):
+    assert ask(client, message)["intent"] == "progression_explanation"
+
+
+def test_a_key_left_after_a_long_quote_offers_that_key(counted):
+    d = ask(counted, 'what is "a really long quoted phrase with many words" in C major')
+    assert d["suggestions"][0] == "What is C major?"
+
+
+def test_a_pasted_answer_is_not_saved_as_something_about_the_learner(client):
+    d = ask(client, 'you said "I know G, C and D and that is a lot of chords" what is the C major')
+    assert d["intent"] == "concept"
+    assert "known_chords" not in str(STATE["memory"].load_session_memory(d["session_id"]))
+
+
+@pytest.mark.parametrize("first,second,check", [
+    ("what is the roman numeral", "how about A major", "I is A"),
+    ("what is the home chord", "what about G major", "the home chord is G"),
+    ("what is the dominant", "how about E minor", "the dominant is Bm"),
+])
+def test_every_message_of_the_round_in_order(counted, first, second, check):
+    sid = ask(counted, "hello")["session_id"]
+    ask(counted, first, sid)
+    assert check in ask(counted, second, sid)["text"]
