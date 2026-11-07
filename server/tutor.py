@@ -352,7 +352,6 @@ def generate_around(req, model, user_text, **rest):
     required, key, note = req.must_include, req.key, ""
     if not key:
         key, req.key_source = infer_key(required), "inferred"
-        note = f"\n\n(You did not name a key, so I used {key}, a key that fits these chords.)"
     if ap.check_progression(build_around(key, required), key):
         req.chords, req.key, req.key_source = required, key, req.key_source
         out = do_explanation(req, model, user_text, **rest)
@@ -466,7 +465,7 @@ def do_generation(req, model, memory_records, user_text, **rest):
                 break
     if not key:  # a sad request should not start in a bright key
         key = "A minor" if req.mood and MOOD_WORDS[req.mood] == "sad" else "C major"
-        req.key_source, note = "default", f"\n\n(You did not name a key, so I used {key}.)"
+        req.key_source = "default"
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
     keep_sevenths, originals = bool(_ASKS_SEVENTHS_RE.search(user_text)), []
     if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
