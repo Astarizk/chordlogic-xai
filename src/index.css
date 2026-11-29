@@ -63,6 +63,10 @@
   --fretboard-muted: #ef4444;
   --fretboard-label: #cdbb9f;
   --fretboard-fret-number: #f1d696;
+  /* chord level badges (LevelBadge.jsx): 1 Beginner, 2 Beginner-plus, 3 Early-intermediate */
+  --level-1: #a9cfa9;
+  --level-2: #f1d696;
+  --level-3: #eba393;
 }
 
 :root[data-theme='light'] {
@@ -109,6 +113,9 @@
   --fretboard-muted: #ef4444;
   --fretboard-label: #625344;
   --fretboard-fret-number: #765136;
+  --level-1: #2f6a3a;
+  --level-2: #7a5512;
+  --level-3: #9b3524;
 }
 
 body {
@@ -123,6 +130,22 @@ body {
 .desktop-workspace {
   height: calc(100dvh - 12rem);
   min-height: 38rem;
+}
+
+.level-badge {
+  color: var(--level-1);
+  border-color: color-mix(in srgb, var(--level-1) 55%, transparent);
+  background-color: color-mix(in srgb, var(--level-1) 12%, transparent);
+}
+.level-badge[data-level='2'] {
+  color: var(--level-2);
+  border-color: color-mix(in srgb, var(--level-2) 55%, transparent);
+  background-color: color-mix(in srgb, var(--level-2) 12%, transparent);
+}
+.level-badge[data-level='3'] {
+  color: var(--level-3);
+  border-color: color-mix(in srgb, var(--level-3) 55%, transparent);
+  background-color: color-mix(in srgb, var(--level-3) 12%, transparent);
 }
 
 .chat-shortcuts {

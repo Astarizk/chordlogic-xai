@@ -5,7 +5,8 @@
 // useModelStatus() asks the back end's GET /api/health every 15 s and
 // returns one of these kinds:
 //   'fine_tuned' — the fine-tuned model is loaded on the GPU and its
-//                  adapter file is exactly Run 3's (SHA-256 match)
+//                  adapter file is exactly Run 3's (SHA-256 match),
+//                  or (llama.cpp mode) Run 3's adapter in llama.cpp format
 //   'other'      — a model is loaded, but its adapter is NOT Run 3's
 //   'mock'       — no model: a stand-in answers (front-end work only)
 //   'offline'    — the back end does not answer
@@ -37,6 +38,15 @@ export function describeStatus(health, error) {
     };
   }
   const sha = health.adapter_sha256 ? `adapter SHA-256 ${health.adapter_sha256.slice(0, 12)}…` : 'no adapter';
+  if (health.model === 'llamacpp' && health.fine_tuned && health.adapter_is_run3) {
+    // Run 3's adapter converted for llama.cpp (its hash is checked against the converted file): runs on an AMD
+    // GPU. The 4-bit base file is Ollama's, not the one of the paper's tests.
+    return {
+      kind: 'fine_tuned',
+      label: 'Fine-tuned model online (llama.cpp)',
+      detail: `Llama 3.2 3B (4-bit GGUF) + the final Run 3 adapter in llama.cpp format, on ${health.device}`,
+    };
+  }
   if (health.fine_tuned && health.adapter_is_run3) {
     return {
       kind: 'fine_tuned',
@@ -80,7 +90,7 @@ export function useModelStatus() {
 export function sourceLabel(source) {
   if (!source) return null;
   if (source.model === 'mock') return { text: 'Mock — not the fine-tuned model', kind: 'mock' };
-  if (source.model === 'real') {
+  if (source.model === 'real' || source.model === 'llamacpp') {
     if (source.status === 'safe_default') {
       return { text: 'Safe Default — the model\'s answer failed the checks; the rule engine wrote part of it', kind: 'other' };
     }

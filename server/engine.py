@@ -181,6 +181,9 @@ def adapter_sha256(adapter_dir):
 def load_engine():
     if settings.MODEL_MODE == "real":
         return RealModel(settings.ADAPTER_DIR)
+    if settings.MODEL_MODE == "llamacpp":  # the same adapter through llama.cpp, for an AMD GPU (llamacpp_engine.py)
+        from llamacpp_engine import LlamaCppModel
+        return LlamaCppModel(settings.LLAMA_DIR, settings.LLAMA_BASE_GGUF, settings.LLAMA_ADAPTER_GGUF, settings.LLAMA_PORT)
     if settings.MODEL_MODE != "mock":
-        raise RuntimeError(f"CHORDLOGIC_MODEL_MODE must be 'mock' or 'real', not {settings.MODEL_MODE!r}")
+        raise RuntimeError(f"CHORDLOGIC_MODEL_MODE must be 'mock', 'real' or 'llamacpp', not {settings.MODEL_MODE!r}")
     return MockModel(settings.MOCK_KIND)

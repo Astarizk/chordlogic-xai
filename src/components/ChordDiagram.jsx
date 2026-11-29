@@ -10,6 +10,9 @@
 //   onClick  — optional click handler
 // ================================================================
 
+import LevelBadge from './LevelBadge';
+import { levelOf } from '../data/chordLevels';
+
 const BOX_W = 16;  // px between strings
 const BOX_H = 18;  // px between frets
 const SHOW_FRETS = 5;
@@ -54,6 +57,7 @@ export default function ChordDiagram({ chordKey, chord, onClick }) {
       title={`${chordKey} — ${chord.name}`}
     >
       <p className="text-xs font-mono text-accent font-bold mb-1">{chordKey}</p>
+      <span className="mb-1"><LevelBadge level={levelOf(chordKey, chord)} compact /></span>
 
       <svg width={totalW} height={totalH} role="img" aria-label={`${chord.name} suggested fingering`}>
 

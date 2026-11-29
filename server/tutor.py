@@ -32,6 +32,7 @@ import time
 import settings  # noqa: F401  (puts model_code/ on the import path first)
 
 import app_pipeline as ap
+import chord_levels as cl
 import guitar_chords as gc
 import music21_guard as m21g
 import theory_facts as tf
@@ -129,12 +130,15 @@ def chord_name(chord):
 
 
 def shape_entry(chord):
-    """The dictionary shape plus the barre the fretboard view draws (string 0 = low E)."""
+    """The dictionary shape plus the barre the fretboard view draws (string 0 = low E), and the chord's level
+    (chord_levels.py)."""
     s = gc.shape(chord)
     on = [i for i, f in enumerate(s["frets"]) if f == s["base_fret"] and f > 0]
     barres = ([{"fret": s["base_fret"], "fromString": on[0], "toString": on[-1], "finger": 1}]
               if s["type"] == "barre" and len(on) > 1 else [])
-    return {"name": chord_name(chord), **s, "barres": barres}
+    level = cl.level_info(chord)
+    return {"name": chord_name(chord), **s, "barres": barres, "level": level["level"], "level_label": level["label"],
+            "level_why": level["why"]}
 
 
 def related_chords(chord):
@@ -912,6 +916,7 @@ def answer(body, engine, memory):
     return {"status": out["status"], "intent": intent, "key": out.get("key", req.key),
             "genre": out.get("genre", req.genre), "progression": prog, "roman_numerals": out["roman_numerals"],
             "explanation": out["explanation"], "chord_shapes": shapes_of(prog + (related or [])),
+            "chord_level": cl.progression_level(prog),
             "validation_report": report, "retry_count": out.get("retry_count", 0),
             "safe_default_triggered": out["status"] == "safe_default", "memory_used": memory_used,
             "session_id": sid, "model": engine.name if model.calls else "none", "text": text,

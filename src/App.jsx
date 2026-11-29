@@ -13,6 +13,8 @@ import { useLayoutEffect, useState } from 'react';
 import Fretboard from './components/Fretboard';
 import ChordDiagram from './components/ChordDiagram';
 import ChatPanel from './components/ChatPanel';
+import LevelBadge from './components/LevelBadge';
+import { levelOf } from './data/chordLevels';
 import ModelStatusBar, { StatusDot } from './components/ModelStatusBar';
 import { CHORD_LIBRARY } from './data/chords';
 import { FRETBOT_MESSAGES } from './data/suggestions';
@@ -48,7 +50,7 @@ export default function App() {
     try {
       await new Promise((resolve) => setTimeout(resolve, 380));
       const response = await generateResponse(text, CHORD_LIBRARY);
-      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source, suggestions: response.suggestions };
+      const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source, suggestions: response.suggestions, level: response.level };
       setMessages((prev) => [...prev, botMsg]);
 
       if (response.displayChord && CHORD_LIBRARY[response.displayChord]) {
@@ -83,8 +85,9 @@ export default function App() {
   const FretboardPanel = () => (
     <div className="min-w-0 flex flex-col gap-5 p-4 sm:p-6 overflow-y-auto flex-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-foreground font-semibold">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-foreground font-semibold">
           {currentChord ? currentChord.name : 'Your interactive guitar view'}
+          {currentChord && <LevelBadge level={levelOf(currentChord.key, currentChord)} />}
         </p>
         <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
           {currentChord ? 'Selection displayed' : 'Ready when you are'}

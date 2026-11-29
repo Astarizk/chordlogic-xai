@@ -23,7 +23,8 @@ def _env(name, default):
 
 
 # "mock" = no GPU: a stand-in writes valid chords and the rule engine's explanation (for building the front end);
-# "real" = the fine-tuned model (4-bit base + the Run 3 adapter) on an NVIDIA GPU.
+# "real" = the fine-tuned model (4-bit base + the Run 3 adapter) on an NVIDIA GPU;
+# "llamacpp" = the same fine-tuned adapter through llama.cpp, for a PC without an NVIDIA GPU (llamacpp_engine.py).
 MODEL_MODE = _env("CHORDLOGIC_MODEL_MODE", "mock")
 MOCK_KIND = _env("CHORDLOGIC_MOCK_KIND", "good")  # "broken" makes every model answer fail (tests the Safe Default)
 ADAPTER_DIR = _env("CHORDLOGIC_ADAPTER_DIR", "")  # the folder chordlogic_final_lora_best (Run 3)
@@ -32,6 +33,19 @@ ADAPTER_DIR = _env("CHORDLOGIC_ADAPTER_DIR", "")  # the folder chordlogic_final_
 RUN3_ADAPTER_SHA256 = _env("CHORDLOGIC_EXPECTED_ADAPTER_SHA256",
                            "0e82b706a1d47d606eb85ddc8242318637cc51a9c57e4290c606fba7a22a32ce")
 BASE_MODEL_ID = os.environ["CHORDLOGIC_MODEL_ID"]
+
+# llamacpp mode (llamacpp_engine.py, HOW_TO_RUN_AMD.md). The defaults fit the team's folder: ChordLogic-Local next to
+# chordlogic-xai, and Ollama's llama3.2:3b file in the user's .ollama folder.
+_LOCAL_DIR = SERVER_DIR.parent.parent / "ChordLogic-Local"
+LLAMA_DIR = _env("CHORDLOGIC_LLAMA_DIR", str(_LOCAL_DIR / "llama.cpp"))
+LLAMA_BASE_GGUF = _env("CHORDLOGIC_LLAMA_BASE_GGUF", str(
+    Path.home() / ".ollama" / "models" / "blobs" / "sha256-dde5aa3fc5ffc17176b5e8bdc82f587b24b2678c6c66101bf7da77af9f7ccdff"))
+LLAMA_ADAPTER_GGUF = _env("CHORDLOGIC_LLAMA_ADAPTER_GGUF", str(_LOCAL_DIR / "adapters_gguf" / "final_model" / "adapter.gguf"))
+LLAMA_PORT = int(_env("CHORDLOGIC_LLAMA_PORT", "8081"))
+# SHA-256 of Run 3's adapter in llama.cpp format: what ChordLogic-Local/to_gguf.py makes from the Run 3 file above
+# (checked 2026-11-29: converting it again gives exactly this file).
+RUN3_GGUF_SHA256 = _env("CHORDLOGIC_EXPECTED_GGUF_SHA256",
+                        "b180bb8f7c400b1cd26c71687d20dd942cad75041cdec43784937bbbd396b4f7")
 
 SESSION_DIR = Path(_env("CHORDLOGIC_SESSION_DIR", str(SERVER_DIR / "data" / "sessions")))
 ALLOWED_ORIGINS = [o.strip() for o in _env("CHORDLOGIC_ALLOWED_ORIGINS",
