@@ -12,6 +12,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { CHORD_QUICK_PICKS, QUICK_SUGGESTIONS, RANDOMIZE_POOL } from '../data/suggestions';
 import { StatusDot, STATUS_TEXT } from './ModelStatusBar';
+import LevelBadge from './LevelBadge';
 import { sourceLabel } from '../utils/modelStatus';
 
 const SHORT_STATUS = { fine_tuned: 'Model online', other: 'Other model', mock: 'Mock mode', offline: 'Offline', checking: 'Checking…' };
@@ -80,6 +81,15 @@ export default function ChatPanel({ messages, onSend, isLoading = false, status 
                 </p>
               )}
               <p className="whitespace-pre-line">{msg.text}</p>
+              {msg.level && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold">Chord level:</span>
+                  <LevelBadge level={msg.level.level} />
+                  {msg.level.level > 1 && msg.level.hardest?.length > 0 && (
+                    <span className="opacity-80">because of {msg.level.hardest.join(', ')}</span>
+                  )}
+                </div>
+              )}
               {msg.suggestions?.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {msg.suggestions.map((question) => (

@@ -40,6 +40,8 @@ async def lifespan(app):
     STATE["memory"] = SessionMemory(settings.SESSION_DIR, settings.MAX_PROMPT_TOKENS, engine.count_tokens)
     log.info("model %s ready in %.1f s", engine.name, time.perf_counter() - t)
     yield
+    if hasattr(engine, "close"):  # llamacpp mode: stop the llama.cpp server too
+        engine.close()
     STATE.clear()
 
 

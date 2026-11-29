@@ -115,7 +115,8 @@ Response (`schemas.GenerateResponse`, validated before it is sent):
 | `key`, `genre`, `difficulty` | what the answer used |
 | `progression`, `roman_numerals` | the chords and their numerals in the key (Music21-checked) |
 | `explanation` | the checked explanation |
-| `chord_shapes` | for every chord shown: `name`, `frets` (low E → high E, -1 = not played), `base_fret`, `type`, `form`, `barres` |
+| `chord_shapes` | for every chord shown: `name`, `frets` (low E → high E, -1 = not played), `base_fret`, `type`, `form`, `barres`, and its level: `level` (1, 2 or 3), `level_label`, `level_why` |
+| `chord_level` | the level of the whole answer, set by its hardest chord: `level`, `label`, `chords` (each chord's level), `by_level`, `hardest`; `null` when the answer has no chords. See "Chord levels" below |
 | `validation_report` | what was checked, what was rejected and why, the key's source, any model error |
 | `retry_count`, `safe_default_triggered` | the guardrail's work on this answer |
 | `memory_used` | whether session memory shaped the answer |
@@ -220,6 +221,22 @@ logged, though a model answer can repeat words from it.
 When no key is named, a progression request uses the key the learner has been practising in (session memory) or C
 major, a request with named chords uses a key that holds them, and an explanation reads the key from the chords.
 
+## Chord levels
+
+`chord_levels.py` gives every chord of the guitar dictionary a level, in the order the graded guitar exams teach them
+(RSL Awards Debut and Grade 1; Rock School Grades 2 and 3; London College of Music Step 1 and Grade 1):
+
+| Level | Label | Chords | How the program reads it |
+|---|---|---|---|
+| 1 | Beginner | A, C, D, E, G, Am, Dm, Em | the 8 first open chords (a fixed list) |
+| 2 | Beginner-plus | the other open shapes (A7, B7, C7, D7, E7, G7, Am7, Bm7, Dm7, Em7, the open maj7 chords), the open slash chords, and F | `type: "open"` in the dictionary, plus the small beginner F |
+| 3 | Early-intermediate | every barre chord (Bm, F#m, Bb, C#m, Gm, F/C …) | `type: "barre"` in the dictionary |
+
+A chord outside the dictionary (Cadd9, Dsus4, G5) has no level. The levels only label the answer: the model, the
+guardrail and the paper's pipeline (`model_code/`) are unchanged, and `difficulty` stays `"beginner"` as in the
+paper's schema. The analysis behind the paper's level tables uses the same rule
+(`ChordLogic DataPrePro & Model/tools/chord_levels/`). Tests: `tests/test_levels.py`.
+
 ## Session memory
 
 The paper specifies this in Chapter III, "Session-based Conversational Memory"; the code is in `memory.py`.
@@ -240,7 +257,7 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 396 tests, mock mode, no GPU
+.venv/Scripts/python -m pytest -q        # 417 tests, mock mode, no GPU
 ```
 
 The tests cover:
@@ -250,12 +267,18 @@ The tests cover:
 - the Safe Default (always-failing model, and a model that raises an error);
 - session memory: the JSONL fields, same-session retrieval, no cross-session leakage, compression at 75%, deletion;
 - that `model_code/` matches its hashes;
+- the chord levels: every dictionary chord has one, they follow the open and barre shapes, and every answer carries
+  them (`tests/test_levels.py`);
 - the scope check, the fixed replies with no model call, named chords, and the messages behind the 2026-11-07 fixes
   (`tests/test_scope.py`).
 
 Load test for Table 4.8: `locustfile.py` (instructions inside).
 
 ## Known limits of version 1
+
+- **Chord levels:** many answers labelled `difficulty: "beginner"` use barre chords (Level 3), for example Bm in
+  D major or C#m in E major. In the paper's 500 test answers, 65% have a Level 3 chord. `chord_level` shows this
+  honestly; the model and the checks do not yet prefer Level 1 chords.
 
 - **Genre:** progression generation uses the evaluated app question, which has no genre. A requested genre is
   recorded in the answer but not given to the model (`validation_report.genre_note`).

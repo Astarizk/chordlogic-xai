@@ -3,7 +3,8 @@
 Request: session_id, user_prompt, optional key, genre, difficulty and task_type.
 Response: status, intent, progression, roman_numerals, explanation, chord_shapes, validation_report, retry_count,
 safe_default_triggered, memory_used and session_id (the paper's fields), plus the fields the React front end reads
-(text, displayChord, relatedChords). FastAPI validates every response with these models before it is sent.
+(text, displayChord, relatedChords) and the chord levels (chord_levels.py: a level on each chord shape, and
+chord_level for the whole answer). FastAPI validates every response with these models before it is sent.
 """
 
 from typing import Literal
@@ -35,6 +36,18 @@ class ChordShape(BaseModel):
     type: Literal["open", "barre"]
     form: str
     barres: list[dict] = []                               # {fret, fromString, toString, finger}, string 0 = low E
+    level: Literal[1, 2, 3] | None = None                 # chord_levels.py: 1 Beginner, 2 Beginner-plus,
+    level_label: str | None = None                        # 3 Early-intermediate
+    level_why: str | None = None
+
+
+class ProgressionLevel(BaseModel):
+    """The level of a whole answer (chord_levels.progression_level): the hardest chord sets it."""
+    level: Literal[1, 2, 3]
+    label: str
+    chords: dict[str, Literal[1, 2, 3]]                   # every chord of the answer and its level
+    by_level: dict[str, list[str]]                        # "1", "2", "3" -> the chords of that level
+    hardest: list[str]                                    # the chords that set the level
 
 
 class GenerateResponse(BaseModel):
@@ -42,7 +55,8 @@ class GenerateResponse(BaseModel):
     intent: Literal[INTENTS]
     key: str | None
     genre: str | None
-    difficulty: Literal["beginner"] = "beginner"
+    difficulty: Literal["beginner"] = "beginner"          # the paper's field (app_schema.AppAnswer), unchanged
+    chord_level: ProgressionLevel | None = None           # the real level of these chords (None: no chords)
     progression: list[str]
     roman_numerals: list[str]
     explanation: str
@@ -52,7 +66,7 @@ class GenerateResponse(BaseModel):
     safe_default_triggered: bool
     memory_used: bool
     session_id: str
-    model: Literal["real", "mock", "none"]
+    model: Literal["real", "llamacpp", "mock", "none"]
     text: str
     displayChord: str | None
     relatedChords: list[str]
@@ -64,7 +78,7 @@ class HealthResponse(BaseModel):
     """What the front end's status bar shows. fine_tuned = the LoRA adapter is loaded on the GPU; adapter_is_run3 =
     its weights file is exactly Run 3's (SHA-256 match)."""
     ok: bool
-    model: Literal["real", "mock"]
+    model: Literal["real", "llamacpp", "mock"]
     model_ready: bool
     fine_tuned: bool = False
     base_model: str | None = None
