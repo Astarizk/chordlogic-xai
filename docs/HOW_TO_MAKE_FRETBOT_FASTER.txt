@@ -1,0 +1,126 @@
+HOW TO MAKE FRETBOT ANSWER FASTER
+(AMD PC, llama.cpp setup)  -  written 2026-12-01
+=====================================================================
+
+WHY FRETBOT IS SLOW
+-------------------
+One FretBot answer is not one model call. For a question like
+"Give me a progression in G major" the back end does:
+
+  1. A progression call. The model writes the chords (at most 64 tokens).
+  2. An explanation call. The model writes the lesson (at most 512 tokens).
+
+The explanation is the slow part, because the model writes it one token
+at a time. If the guardrail (rule engine, Music21, chord dictionary,
+Pydantic) rejects an answer, that call runs again. One rejected try
+roughly doubles the waiting time.
+
+So the two biggest things are:
+  - how long the explanation is, and
+  - how often an answer gets rejected and retried.
+
+Other small costs right now:
+  - The adapter is loaded with --lora, so it runs on top of the base
+    model for every token.
+  - The context is -c 4096, but 2048 is enough (1024 prompt + 512 answer).
+  - The first answer after starting is slower because the GPU is cold.
+
+
+STEP 1: TIME THE ANSWERS FIRST
+------------------------------
+Do this before you change anything, so you can see what helped.
+
+  1. Copy time_answers.py into:
+       C:\Users\jayta\Desktop\Programming\GitaBase\chordlogic-xai\server\
+  2. Start the back end: double-click start_llamacpp_model.cmd and wait
+     for the green status bar.
+  3. Open a second terminal and run:
+       cd "C:\Users\jayta\Desktop\Programming\GitaBase\chordlogic-xai\server"
+       .venv\Scripts\python time_answers.py
+  4. Save the output as before.txt.
+
+The script asks 4 questions 3 times each and prints:
+  - seconds per answer
+  - status (ok or safe_default) and retries
+  - how fast the model writes (tokens per second)
+  - whether flash attention is on
+
+If "retries" is often 1 or more, retries are the main problem, not speed.
+Run the script again after every change and compare.
+
+
+STEP 2: THE SAFE CHANGES (THE PAPER DOES NOT CHANGE)
+----------------------------------------------------
+These keep the same model, prompts and generation settings.
+
+  A1. Warm-up call at start    -> first answer 1 to 3 s faster
+  A2. Flash attention (-fa on) -> about 5 to 15% faster
+  A3. Context -c 2048          -> a little faster, uses less VRAM
+
+How to do it: open server\llamacpp_engine.py and find the
+subprocess.Popen(...) line. Replace it and the _wait_ready line with:
+
+            # -ngl 99: every layer on the GPU. -c 2048: room for the 1024-token prompt and the 512-token answer.
+            # -fa on: flash attention, a faster way to read the prompt. --no-webui: only the API.
+            self.process = subprocess.Popen(
+                [exe, "-m", base_gguf, "--lora", adapter_gguf, "-ngl", "99", "-c", "2048", "-fa", "on",
+                 "--host", "127.0.0.1", "--port", str(port), "--no-webui"],
+                stdout=log_file, stderr=subprocess.STDOUT, cwd=llama_dir)
+        self._wait_ready(timeout_s)
+        # A short first answer so the GPU is ready before the first learner asks something.
+        self._complete(chat_text("You are FretBot.", "Hi"), {"max_new_tokens": 4})
+
+Notes:
+  - If llama-server stops with "invalid argument: on", your llama.cpp is
+    older. Use just "-fa" without "on".
+  - Newer llama.cpp builds already turn flash attention on by themselves.
+    Then A2 adds nothing. time_answers.py tells you if it is on.
+
+After the change: restart the back end, run time_answers.py again, and
+save the output as after.txt.
+
+
+STEP 3: CHANGES THAT WOULD CHANGE THE PAPER (ASK FIRST)
+-------------------------------------------------------
+Do not do these without agreeing on them first. Each one changes the
+results in the thesis paper.
+
+Option 1: Shorter explanations  (the biggest real speed gain)
+  How: lower the explanation limit from 512 to about 300 tokens, or ask
+       the teacher prompt for "3 to 5 short sentences".
+  Gain: about 30 to 50% faster on explanation answers.
+  Downsides:
+    - The answers change, so the app test (74.4%) must be run again.
+    - The paper's generation settings (512 tokens), the teacher prompt
+      text and the results section must be updated.
+    - A hard token limit can cut an answer in the middle of a sentence.
+      Asking the prompt for shorter answers is safer.
+
+Option 2: Merge the adapter into the base model file
+  How: use llama.cpp's llama-export-lora to make one merged GGUF file,
+       then start llama-server without --lora.
+  Gain: about 10 to 30% faster writing.
+  Downsides:
+    - The merged file is quantized again, so answers can differ a little.
+    - The Run 3 file check (the SHA-256 hash that makes the status bar
+      green) needs a new accepted hash for the merged file.
+    - The paper's NVIDIA numbers do not change, but the AMD demo should
+      be described as using the merged file.
+
+
+NOT RECOMMENDED
+---------------
+  - Fewer retries (MAX_TRIES): more answers end as safe_default.
+  - Smaller quantization (Q3): answers get worse.
+  - Streaming the answer word by word: it feels faster, but it breaks a
+    key point of the thesis. Every answer is checked before the learner
+    sees it.
+
+
+SHORT VERSION
+-------------
+  1. Run time_answers.py and save before.txt.
+  2. Make the safe changes A1 to A3 in llamacpp_engine.py.
+  3. Run time_answers.py again and save after.txt.
+  4. If it is still too slow, decide on Option 1 (shorter explanations)
+     and plan the paper revision with it.
