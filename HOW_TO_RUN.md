@@ -3,17 +3,21 @@
 FretBot is two programs: the back end (Python, port 8000), which runs the model and the guardrail, and the front end
 (Node, port 3000), the web page. **One script starts both from one terminal:** `start_fretbot.cmd` in this folder.
 
-| PC | Command | What answers |
+**Double-click `start_fretbot.cmd` on either PC.** It finds the GPU by itself and picks the mode:
+
+| PC | Mode it picks | What answers |
 |---|---|---|
-| AMD desktop (RX 6600), no NVIDIA GPU | `start_fretbot.cmd` | the fine-tuned model through llama.cpp |
-| NVIDIA laptop | `start_fretbot.cmd -Mode real` | the fine-tuned model on the GPU: **the setup of the paper's results** |
-| Any computer (front-end work) | `start_fretbot.cmd -Mode mock` | a stand-in, no model |
+| AMD desktop (RX 6600), no NVIDIA GPU | `llamacpp` | the fine-tuned model through llama.cpp |
+| NVIDIA laptop | `real` | the fine-tuned model on the GPU: **the setup of the paper's results** |
+
+`-Mode` is only needed to force a mode: `-Mode llamacpp`, `-Mode real` or `-Mode mock` (a stand-in, no model, for front-end
+work on any computer), for example `.\start_fretbot.cmd -Mode mock`.
 
 ## Start it (every time)
 
 1. Open one terminal in the `chordlogic-xai` folder (in File Explorer: right-click the folder, "Open in Terminal").
-   You can also double-click `start_fretbot.cmd` for the default mode.
-2. Run the command for your PC from the table above, for example:
+   Or just double-click `start_fretbot.cmd`.
+2. Run:
 
    ```
    .\start_fretbot.cmd
@@ -110,7 +114,7 @@ If the adapter is somewhere else, set its path before you start:
 
 ```
 $env:CHORDLOGIC_ADAPTER_DIR = "D:\path\to\chordlogic_final_lora_best"
-.\start_fretbot.cmd -Mode real
+.\start_fretbot.cmd
 ```
 
 The same works for `CHORDLOGIC_PYTHON` (another Python environment) and `HF_HOME` (put the 6.4 GB base-model download
@@ -142,11 +146,11 @@ real location.
    update the NVIDIA driver; on a laptop, also set Windows to use the NVIDIA GPU for Python (Settings, System,
    Display, Graphics).
 
-The first `start_fretbot.cmd -Mode real` runs `npm install` by itself.
+The first `start_fretbot.cmd` on the laptop runs `npm install` by itself.
 
 ### Start and check
 
-Plug the laptop in: on battery, the GPU slows down. Then run `.\start_fretbot.cmd -Mode real`.
+Plug the laptop in: on battery, the GPU slows down. Then double-click `start_fretbot.cmd` (it picks real mode on an NVIDIA GPU).
 
 - The first start downloads the base model (about 6.4 GB) into `%USERPROFILE%\.cache\huggingface`. The script waits
   up to an hour for it. After that the model loads in under a minute.

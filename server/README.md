@@ -30,8 +30,8 @@ Three modes:
 (and llama.cpp's server). See `../HOW_TO_RUN.md`.
 
 ```bash
-start_fretbot.cmd               # llamacpp (the AMD desktop)
-start_fretbot.cmd -Mode real    # the NVIDIA laptop
+start_fretbot.cmd               # picks real on an NVIDIA GPU, llamacpp on the others
+start_fretbot.cmd -Mode real    # force a mode: llamacpp, real or mock
 start_fretbot.cmd -Mode mock    # front-end work, any computer
 ```
 
@@ -52,8 +52,8 @@ forwards `/api` to port 8000.
 
 ### Real mode (the GPU server)
 
-On a Windows laptop with an NVIDIA GPU (the demo laptop), follow `../HOW_TO_RUN.md` and run
-`start_fretbot.cmd -Mode real`. On a Linux host:
+On a Windows laptop with an NVIDIA GPU (the demo laptop), follow `../HOW_TO_RUN.md` and double-click
+`start_fretbot.cmd` (it picks real mode on an NVIDIA GPU). On a Linux host:
 
 1. Copy the adapter folder `chordlogic_final_lora_best/` (126 MB, from the research project:
    `MODEL/Results/retrain_2026-11-02/`) to the server. It is not in git.

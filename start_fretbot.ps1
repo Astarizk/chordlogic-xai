@@ -1,15 +1,16 @@
 <#
 Starts FretBot (back end and front end) from one terminal.
 
-  start_fretbot.cmd                 the fine-tuned model through llama.cpp (the AMD PC, the default)
+  start_fretbot.cmd                 picks the mode by itself: real on a PC with an NVIDIA GPU, llamacpp on the others
+  start_fretbot.cmd -Mode llamacpp  the fine-tuned model through llama.cpp (the AMD PC)
   start_fretbot.cmd -Mode real      the fine-tuned model on an NVIDIA GPU (the setup of the paper's results)
   start_fretbot.cmd -Mode mock      no model, for front-end work on any computer
 
 Press Ctrl+C in this window to stop everything. See HOW_TO_RUN.md.
 #>
 param(
-    [ValidateSet("llamacpp", "real", "mock")]
-    [string]$Mode = "llamacpp",
+    [ValidateSet("auto", "llamacpp", "real", "mock")]
+    [string]$Mode = "auto",
     # Do not open the browser (used when testing the script).
     [switch]$NoBrowser
 )
@@ -65,6 +66,19 @@ function Find-BasePython {
         if ($LASTEXITCODE -eq 0) { return @("python.exe") }
     }
     Stop-Setup "Python 3.12 or newer was not found. Install it from python.org, then run this again."
+}
+
+# With no -Mode, look at the graphics card: an NVIDIA GPU means real mode, anything else means llama.cpp.
+if ($Mode -eq "auto") {
+    $gpus = @()
+    try { $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    if ($gpus -match "NVIDIA") {
+        $Mode = "real"
+        Write-Host "Found NVIDIA GPU: using the fine-tuned model with PyTorch (real mode)."
+    } else {
+        $Mode = "llamacpp"
+        Write-Host "No NVIDIA GPU ($($gpus -join ', ')): using llama.cpp."
+    }
 }
 
 Write-Host "FretBot: starting in $Mode mode" -ForegroundColor Cyan
