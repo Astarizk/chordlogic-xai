@@ -1029,3 +1029,66 @@ def test_only_three_sevenths_in_the_dictionary_are_easier_than_their_plain_chord
     sevenths = [r + q for r in roots for q in ("7", "maj7", "m7")]
     kept = {c for c in sevenths if tutor.gc.shape(c) and tutor.gc.shape(tutor.plain_name(c)) and not tutor.is_easier_as_plain(c)}
     assert kept == {"B7", "Bm7", "Fmaj7"}
+
+
+# ---- false claims about every chord
+
+@pytest.mark.parametrize("text,prog", [
+    ("Everything here is a seventh chord in G major.", ["G", "C", "Am", "G", "C", "Am", "G"]),
+    ("Everything here is a barre chord, so take your time.", ["Em", "G", "C", "Bm"]),
+    ("All of these are open chords.", ["G", "C", "Bm"]),
+    ("Every chord is a barre chord.", ["F", "G"]),
+    ("They are all seventh chords.", ["G7", "C"]),
+    ("These are all open shapes.", ["G", "F"]),
+])
+def test_a_false_claim_about_every_chord_is_found(text, prog):
+    assert [p["type"] for p in tutor.live_problems(text, prog)] == ["false_claim"]
+
+
+@pytest.mark.parametrize("text,prog", [
+    ("Everything here is an open chord.", ["G", "C", "D"]),
+    ("All of these are open chords, so you can practice the changes right away.", ["G", "D", "Em", "C"]),
+    ("Everything here is a barre chord.", ["F#m", "Bm"]),
+    ("Every chord is a seventh chord.", ["G7", "Cmaj7", "Am7"]),
+    ("Not everything here is a barre chord.", ["G", "Bm"]),
+    ("Everything here is measured against the home chord of G major.", ["G", "Bm"]),
+    ("Play all the strings open.", ["G", "Bm"]),
+    ("Each chord in this C major progression plays a part in a small story.", ["C", "F"]),
+])
+def test_a_true_claim_or_another_sentence_passes(text, prog):
+    assert [p for p in tutor.live_problems(text, prog) if p["type"] == "false_claim"] == []
+
+
+def add_sentence(monkeypatch, sentence):
+    import engine
+    real = engine.MockModel.explanation
+
+    def with_sentence(self, question, context="", system=None, plain_text=False):
+        return f"{sentence} {real(self, question, context, system, plain_text)}"
+
+    monkeypatch.setattr(engine.MockModel, "explanation", with_sentence)
+
+
+def test_the_live_barre_example_is_removed_and_the_rest_stays(client, monkeypatch):
+    write_chords(monkeypatch, ["Em", "G", "C", "Bm"])
+    add_sentence(monkeypatch, "Everything here is a barre chord, so take your time.")
+    d = ask(client, "give me a progression in E minor")
+    assert "Everything here is a barre chord" not in d["text"] and "Em is i" in d["text"]
+    assert d["retry_count"] == 0 and not d["safe_default_triggered"]
+    assert d["validation_report"]["dropped_sentences"] == ["Everything here is a barre chord, so take your time."]
+
+
+def test_a_true_every_chord_claim_stays_in_the_answer(client, monkeypatch):
+    write_chords(monkeypatch, ["G", "C", "D"])
+    add_sentence(monkeypatch, "Everything here is an open chord.")
+    assert "Everything here is an open chord." in ask(client, "give me a progression in G major")["text"]
+
+
+def test_a_false_claim_with_too_little_left_gets_a_new_try(client, monkeypatch):
+    import engine
+    write_chords(monkeypatch, ["Em", "G", "C", "Bm"])
+    monkeypatch.setattr(engine.MockModel, "explanation",
+                        lambda self, q, context="", system=None, plain_text=False: "Everything here is a barre chord.")
+    d = ask(client, "give me a progression in E minor")
+    assert "Everything here is a barre chord" not in d["text"] and d["safe_default_triggered"]
+    assert "false_claim" in d["validation_report"]["live_checks_rejected"]

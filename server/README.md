@@ -206,7 +206,7 @@ recognised. Each is a question FretBot can answer (a test checks this). Off-topi
 
 **Live checks** (`tutor.live_problems`): the routes where the model writes also reject internal names ("chordonomicon"),
 "in this song", bass-note claims without a slash chord, "No barre chords are needed" when a chord is a barre, "the barre
-chord D" when D is open, and barre or capo tips when every chord is open. These are in `tutor.py`, not
+chord D" when D is open, barre or capo tips when every chord is open, and a false claim that every chord is a barre, open or seventh chord. These are in `tutor.py`, not
 `model_code/theory_facts.py`, because that file is the checker behind the paper's measured results and must stay as it
 was. A claim that passes `theory_facts.check` can therefore be rejected here.
 

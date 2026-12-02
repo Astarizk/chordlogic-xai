@@ -116,7 +116,12 @@ _ASKS_SEVENTHS_RE = re.compile(r"\bsevenths?\b|\b7ths?\b|\b7 chords?\b|\b(?:maj|
 _MOOD_CLAIM_RE = re.compile(r"\b(?:wistful|longing|bright|lively|hopeful|calm|tense|dark|sad|happy|mournful|melanchol\w*|"
                             r"sorrowful|uplifting|cheerful|joyful|moody|nostalgic|gloomy|peaceful|dreamy)\b", re.I)
 _WHOLE_RE = re.compile(r"\b(?:overall|result|combination|effect|together|progression|mood|tends?|come across)\b", re.I)
-_TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape"}
+_TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape", "false_claim"}
+# A sentence that says every chord is of one kind: "Everything here is a barre chord", "All of these are open chords".
+_EVERY_CHORD_RE = re.compile(r"\b(?:everything(?: here)?|every(?: single)? chord(?: here)?|each chord(?: here)?|"
+                             r"all (?:of )?(?:these|those|them|the chords)(?: chords)?|all chords|"
+                             r"these (?:chords )?are all|they(?:'re| are) all|the chords are all)\b"
+                             r"[^.!?]{0,30}?\b(barre|open|seventh|7th)\b|\ball (barre|open|seventh|7th) chords?\b", re.I)
 MIN_SENTENCES_LEFT = 2
 
 
@@ -230,12 +235,35 @@ def live_problems(text, prog):
         problems.append(problem("in_this_song", "in this song"))
     if _BASS_RE.search(text) and not any("/" in c for c in prog):
         problems.append(problem("bass_claim", _BASS_RE.search(text).group(0)))
+    if prog:
+        problems += [problem("false_claim", claim) for claim in false_every_chord_claims(text, prog)]
     if prog and all(gc.shape(c) and gc.shape(c)["type"] == "open" for c in prog):
         if suggests(text, r"\bbarres?\b"):
             problems.append(problem("barre_tip", "barre, with only open chords"))
         if suggests(text, r"\bcapos?\b", _CAPO_FACT_RE):
             problems.append(problem("capo_tip", "capo, with only open chords"))
     return problems
+
+
+def is_chord_kind(chord, kind):
+    """True if the chord is a barre, open or seventh chord; the shapes come from the guitar dictionary."""
+    if kind in ("seventh", "7th"):
+        return plain_name(chord) != chord
+    shape = gc.shape(chord)
+    return bool(shape) and shape["type"] == kind
+
+
+def false_every_chord_claims(text, prog):
+    """What the text falsely says about every chord ("every chord is barre"). True claims and negated ones are fine."""
+    claims = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        found = _EVERY_CHORD_RE.search(sentence)
+        if not found or _NEGATED_RE.search(sentence[:found.end()]):
+            continue
+        kind = (found.group(1) or found.group(2)).lower()
+        if not all(is_chord_kind(c, kind) for c in prog):
+            claims.append(f"every chord is {kind}")
+    return claims
 
 
 def suggests(text, word, true_statement=None):
@@ -266,18 +294,19 @@ def drop_wrong_tips(text, question_input, key, prog):
     """Removes a sentence whose only problem is a wrong barre or capo tip, so one bad tip does not cost a whole new
     answer. Returns (text, dropped). The rest must pass every check and still explain something (at least
     MIN_SENTENCES_LEFT sentences); otherwise the answer comes back unchanged and is rejected as before."""
-    keep, dropped = [], []
+    keep, dropped, reasons = [], [], []
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         kinds = {p.get("type", p.get("check")) for p in all_problems(sentence, question_input, key, prog)}
         if kinds and kinds <= _TIP_PROBLEMS:
             dropped.append(sentence)
+            reasons.append(sorted(kinds))
         else:
             keep.append(sentence)
     remaining = " ".join(keep)
     if not dropped or len(keep) < MIN_SENTENCES_LEFT or all_problems(remaining, question_input, key, prog):
         return text, []
-    for sentence in dropped:
-        log.info("dropped sentence: %s", sentence)
+    for sentence, why in zip(dropped, reasons):
+        log.info("dropped sentence %s: %s", why, sentence)
     return remaining, dropped
 
 
