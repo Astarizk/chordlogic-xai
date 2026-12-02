@@ -105,6 +105,9 @@ _CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*
 _GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
                 ("easy", r"open|easy|easiest|simple|simplest|beginner|first"))
 _GROUP_RES = [(name, re.compile(rf"\b(?:{rx})\b[\w ]{{0,20}}\bchords\b", re.I)) for name, rx in _GROUP_WORDS]
+# "Show me a barre chord", "show a barre": one chord of that type. Not "a minor chord", where "a" could be the chord A.
+_ONE_OF_GROUP_RES = [(name, re.compile(rf"\b(?:an?|one)\s+(?:{rx})(?:\s+chord\b|\s*[.!?]?\s*$)", re.I))
+                     for name, rx in _GROUP_WORDS if name in ("barre", "seventh", "easy")]
 _LIST_ASK_RE = re.compile(r"\b(?:examples?|list|all|some|show|display|give me|how do i play|easiest|simplest)\b", re.I)
 _EASY_ASK_RE = re.compile(r"\b(?:which|what) chords?\b.*\b(?:easy|easiest|first|start|beginners?)\b", re.I)
 _FILLER_WORDS = frozenset(
@@ -383,7 +386,7 @@ def find_chord_group(text):
     if _EASY_ASK_RE.search(text):
         return "easy"
     if _LIST_ASK_RE.search(text):
-        for name, rx in _GROUP_RES:
+        for name, rx in _GROUP_RES + _ONE_OF_GROUP_RES:
             if rx.search(text):
                 return name
     return None

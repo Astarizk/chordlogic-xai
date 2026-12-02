@@ -200,3 +200,28 @@ def test_the_answer_starts_on_the_named_chord(client, text, first):
     assert d["intent"] == "progression_generation" and d["progression"][0] == first
     assert len(d["roman_numerals"]) == len(d["progression"])
     assert f"Chords: {first} " in d["text"]  # the shown list starts on it too
+
+
+@pytest.mark.parametrize("text, group", [
+    ("Show me a Barre chord", "barre"), ("give me a barre chord", "barre"), ("show a barre", "barre"),
+    ("Show me an open chord", "easy"), ("Show me a seventh chord", "seventh"), ("Show me a 7th chord", "seventh"),
+])
+def test_one_chord_of_a_type_shows_examples(text, group):
+    req = read_request(text, None, None, None, None)
+    assert (req.intent, req.chord_group) == ("chord_lookup", group)
+
+
+@pytest.mark.parametrize("text, intent, chords", [
+    ("Show me the Dm chord", "chord_lookup", ["Dm"]), ("show me F", "chord_lookup", ["F"]),
+    ("what is a barre chord", "concept", []), ("Show me a minor chord", "chord_lookup", ["Am"]),
+])
+def test_named_chords_and_what_is_questions_are_unchanged(text, intent, chords):
+    req = read_request(text, None, None, None, None)
+    assert (req.intent, req.chords, req.chord_group) == (intent, chords, None)
+
+
+def test_show_me_a_barre_chord_answers_with_barre_shapes(client):
+    from conftest import ask
+    d = ask(client, "Show me a Barre chord")
+    assert d["intent"] == "chord_lookup" and d["model"] == "none" and d["displayChord"]
+    assert d["chord_shapes"][d["displayChord"]]["type"] == "barre"
