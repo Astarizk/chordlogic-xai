@@ -116,7 +116,10 @@ _FILLER_WORDS = frozenset(
 _CONCEPT_ASK_RE = re.compile(r"\b(?:means?|meaning|define|definition|relative to|understand)\b", re.I)
 # ---- progression requests: a word for a progression, or a verb that makes one and something to make
 _PROGRESSION_ASK_RE = re.compile(r"\b(?:progressions?|chords? (?:for|to|in)|chord (?:changes|sequence|pattern)|"
-                                 r"go (?:well )?together)\b", re.I)
+                                 r"go (?:well )?together|(?:songs?|music|tunes?|pieces?) in)\b", re.I)
+# "What chords go with G?", "Which chords go well with Am?": a progression in that chord's key
+_GOES_WITH_RE = re.compile(rf"\b(?:chords?|what|which)\b.{{0,20}}?\bgo(?:es)? (?:well |nicely |best )?with "
+                           rf"({tf.CHORD})(?![A-Za-z0-9#/])", re.I)
 _BUILD_RE = re.compile(r"\b(?:give me|suggest|recommend|generate|create|make (?:me|us|a|an|some)|write|compose|"
                        r"practi[cs]e|what (?:can|should|could) i play)\b", re.I)
 _BUILD_OBJECT_RE = re.compile(r"\b(?:chords?|songs?|riffs?|tunes?|something|anything|one)\b", re.I)
@@ -504,6 +507,10 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.intent = "concept"  # "What is an A minor?", "What does 'relative to home' mean?"
         if req.subject_key and req.key_source == "text":
             req.key = req.subject_key
+    elif len(chords) == 1 and not req.key and (goes := _GOES_WITH_RE.search(chord_text)) and goes.group(1) == chords[0]:
+        parts = tf.CHORD_PARTS_RE.match(chords[0])  # Bm -> B minor, G7 -> G major
+        req.key = _key_name(parts.group(1)[0], parts.group(1)[1:], "minor" if parts.group(2) in ("m", "m7") else "major")
+        req.intent, req.key_source, chords = "progression_generation", "text", []
     elif len(chords) >= 2:
         req.intent = "progression_explanation"
     elif len(chords) == 1:

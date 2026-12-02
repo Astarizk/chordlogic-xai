@@ -161,3 +161,19 @@ def test_a_rock_progression_of_bm_is_a_progression_with_the_genre_noted(client):
     d = ask(client, "Chord progression of Bm. Genre: rock")
     assert d["intent"] == "progression_generation" and d["key"] == "B minor" and d["genre"] == "rock"
     assert d["status"] == "ok" and "genre_note" in d["validation_report"]
+
+
+@pytest.mark.parametrize("text, key", [
+    ("song in D major", "D major"), ("a song in A", "A major"), ("music in E minor", "E minor"),
+    ("what chords go with G", "G major"), ("which chords go well with Am", "A minor"),
+    ("chords that go with Em", "E minor"),
+])
+def test_a_song_in_a_key_or_chords_that_go_with_one_give_a_progression(text, key):
+    req = read_request(text, None, None, None, None)
+    assert (req.intent, req.key) == ("progression_generation", key)
+
+
+@pytest.mark.parametrize("text, intent", [("what is G", "concept"), ("show me G", "chord_lookup")])
+def test_one_chord_questions_are_unchanged(text, intent):
+    req = read_request(text, None, None, None, None)
+    assert req.intent == intent and req.chords == ["G"]
