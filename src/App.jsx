@@ -30,6 +30,8 @@ export default function App() {
   const [currentChord, setCurrentChord] = useState(null);
   const [relatedChords, setRelatedChords] = useState([]);
   const [pendingReplies, setPendingReplies] = useState(0);
+  // The model's draft while it writes (not checked yet): { text } or { retry: true }
+  const [draft, setDraft] = useState(null);
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -49,7 +51,7 @@ export default function App() {
 
     try {
       await new Promise((resolve) => setTimeout(resolve, 380));
-      const response = await generateResponse(text, CHORD_LIBRARY);
+      const response = await generateResponse(text, CHORD_LIBRARY, setDraft);
       const botMsg = { id: Date.now() + 1, sender: 'bot', text: response.text, source: response.source, suggestions: response.suggestions, level: response.level };
       setMessages((prev) => [...prev, botMsg]);
 
@@ -69,6 +71,7 @@ export default function App() {
         },
       ]);
     } finally {
+      setDraft(null);
       setPendingReplies((count) => count - 1);
       status.refresh();
     }
@@ -137,7 +140,7 @@ export default function App() {
 
   // ── Chat panel content ───────────────────────────────────────
   const ChatPanelWrapper = () => (
-    <ChatPanel messages={messages} onSend={handleSend} isLoading={pendingReplies > 0} status={status} />
+    <ChatPanel messages={messages} onSend={handleSend} isLoading={pendingReplies > 0} draft={draft} status={status} />
   );
 
   return (

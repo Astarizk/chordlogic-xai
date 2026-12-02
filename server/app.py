@@ -6,12 +6,15 @@
 Endpoints (README.md has the full contract):
   GET    /api/health                  which model answers: mock or real, the adapter and whether it is Run 3's
   POST   /api/generate                the paper's main endpoint (schemas.GenerateRequest -> GenerateResponse)
+  POST   /api/generate/stream         the same answer, with a draft of the explanation first (newline-delimited JSON)
   GET    /api/session/{session_id}    that session's memory records (for the learner's own view and the tests)
   DELETE /api/session/{session_id}    deletes that session's memory (after the user study: Data Privacy Act)
 """
 
 import collections
+import json
 import logging
+import queue
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -19,7 +22,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 import settings
 import tutor
@@ -87,8 +90,7 @@ def health():
             **(engine.info if engine else {})}
 
 
-@app.post("/api/generate", response_model=GenerateResponse)
-def generate(body: GenerateRequest, request: Request):
+def check_request(body, request):
     if body.session_id is not None and not valid_session_id(body.session_id):
         raise HTTPException(status_code=400, detail="invalid session_id")
     client = request.client.host if request.client else "unknown"
@@ -96,7 +98,44 @@ def generate(body: GenerateRequest, request: Request):
         raise HTTPException(status_code=429, detail="too many requests, wait a minute")
     if "engine" not in STATE:
         raise HTTPException(status_code=503, detail="the model is still loading")
+
+
+@app.post("/api/generate", response_model=GenerateResponse)
+def generate(body: GenerateRequest, request: Request):
+    check_request(body, request)
     return tutor.answer(body, STATE["engine"], STATE["memory"])
+
+
+@app.post("/api/generate/stream")
+def generate_stream(body: GenerateRequest, request: Request):
+    """The same answer as /api/generate, sent as lines of JSON:
+      {"type": "draft", "text": ...}   the explanation so far, NOT checked yet (the web page shows it faded)
+      {"type": "retry"}                the first try was rejected; FretBot is checking another answer
+      {"type": "final", "answer": ...} the checked answer, exactly what /api/generate returns
+      {"type": "error"}                something failed; nothing else follows
+    Only the final answer has passed the guardrail. The draft is shown as "checking" and is always replaced."""
+    check_request(body, request)
+    events = queue.Queue()
+    engine, memory = STATE["engine"], STATE["memory"]
+
+    def work():
+        try:
+            out = GenerateResponse(**tutor.answer(body, engine, memory, on_event=events.put))
+            events.put({"type": "final", "answer": out.model_dump(mode="json")})
+        except Exception:  # noqa: BLE001  (the learner gets a short error, the log gets the details)
+            log.exception("stream answer failed")
+            events.put({"type": "error"})
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while True:
+            event = events.get()
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+            if event["type"] in ("final", "error"):
+                return
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
 
 
 if settings.DEBUG:

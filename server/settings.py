@@ -62,6 +62,9 @@ MEMORY_IN_PROMPT = _env("CHORDLOGIC_MEMORY_IN_PROMPT", "1") == "1"
 # (no prompt line, 512 tokens, no trimming). CHORDLOGIC_EXPLAIN_MAX_TOKENS changes only the token limit.
 SHORT_ANSWERS = _env("CHORDLOGIC_SHORT_ANSWERS", "1") == "1"
 EXPLAIN_MAX_TOKENS = int(_env("CHORDLOGIC_EXPLAIN_MAX_TOKENS", "300" if SHORT_ANSWERS else "512"))
+# POST /api/generate/stream sends the explanation's words while the model writes them (a draft), then the checked
+# answer. Set 0 to send only the checked answer.
+STREAM_DRAFTS = _env("CHORDLOGIC_STREAM", "1") == "1"
 
 DEBUG = _env("CHORDLOGIC_DEBUG", "0") == "1"  # enables POST /api/debug/raw (local prompt tuning only)
 RATE_LIMIT_PER_MINUTE = int(_env("CHORDLOGIC_RATE_LIMIT_PER_MINUTE", "20"))  # per session and per client address

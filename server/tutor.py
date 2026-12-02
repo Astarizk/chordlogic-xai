@@ -174,9 +174,12 @@ class Guarded:
     """The engine's calls with error handling: after the first error every call returns "" (an answer the checks
     reject), so the pipeline falls back to its Safe Default instead of failing the request."""
 
-    def __init__(self, engine, context):
+    def __init__(self, engine, context, on_event=None):
         self.engine, self.context, self.error = engine, context, None
         self.calls = 0
+        # on_event (the stream endpoint): the first explanation is sent as a draft while the model writes it. A
+        # later try only sends "retry", so the learner sees that FretBot is checking another answer.
+        self.on_event, self.explanations = on_event, 0
 
     def _call(self, fn, *args, **kwargs):
         if self.error:
@@ -194,7 +197,14 @@ class Guarded:
 
     def explanation(self, question, system=None):
         # the teacher's answers are plain text: with the teacher prompt the model otherwise wraps them in JSON
-        return self._call(self.engine.explanation, question, system=system, plain_text=system is not None)
+        extra = {}
+        if self.on_event and settings.STREAM_DRAFTS:
+            self.explanations += 1
+            if self.explanations == 1:
+                extra["on_text"] = lambda text: self.on_event({"type": "draft", "text": text})
+            elif self.explanations == 2:
+                self.on_event({"type": "retry"})
+        return self._call(self.engine.explanation, question, system=system, plain_text=system is not None, **extra)
 
     def next_chord(self, question):
         return self._call(self.engine.next_chord, question)
@@ -855,8 +865,9 @@ HANDLERS = {"chord_lookup": do_lookup, "progression_generation": do_generation,
             "learner_note": do_note, "help": do_help, "out_of_scope": do_out_of_scope}
 
 
-def answer(body, engine, memory):
-    """body: schemas.GenerateRequest (already validated). Returns the GenerateResponse fields."""
+def answer(body, engine, memory, on_event=None):
+    """body: schemas.GenerateRequest (already validated). Returns the GenerateResponse fields.
+    on_event: gets draft events while the model writes (POST /api/generate/stream); the answer itself is the same."""
     t0 = time.perf_counter()
     sid = body.session_id or new_session_id()
     turn = memory.add_turn(sid, "user", body.user_prompt)
@@ -877,7 +888,7 @@ def answer(body, engine, memory):
         req.intent = "help"
     if req.intent == "progression_explanation" and len(req.chords) < 2 and req.explanation_type != "numeral":
         req.intent = "chord_lookup" if req.chords else "help"
-    model = Guarded(engine, context)
+    model = Guarded(engine, context, on_event)
     t = time.perf_counter()
     out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved,
                                user_text=body.user_prompt)

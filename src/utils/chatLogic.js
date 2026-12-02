@@ -57,7 +57,8 @@ function addShapes(chordShapes, chordLibrary) {
 // ================================================================
 // Main response function — asks the back end
 // ================================================================
-export async function generateResponse(message, chordLibrary) {
+// onDraft (optional): shows the model's unchecked draft while it writes.
+export async function generateResponse(message, chordLibrary, onDraft) {
   if (message.length > MAX_PROMPT_CHARS) {
     return {
       text: `Please keep your question under ${MAX_PROMPT_CHARS} characters.`,
@@ -66,7 +67,7 @@ export async function generateResponse(message, chordLibrary) {
     };
   }
 
-  const data = await generate(message);
+  const data = await generate(message, onDraft);
   addShapes(data.chord_shapes, chordLibrary);
 
   return {

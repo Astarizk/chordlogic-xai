@@ -126,8 +126,9 @@ class RealModel:
     def progression(self, question, prefix, context=""):
         return self._generate(question, self.prog_gen, prefix, context)
 
-    def explanation(self, question, context="", system=None, plain_text=False):
-        """plain_text: the model may not write a "{" (with the teacher prompt it otherwise wraps its answer in JSON)."""
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
+        """plain_text: the model may not write a "{" (with the teacher prompt it otherwise wraps its answer in JSON).
+        on_text (live drafts) is not used in real mode yet: the learner gets the checked answer only."""
         gen = self.expl_gen
         if plain_text:
             if not hasattr(self, "_no_brace"):
@@ -169,14 +170,20 @@ class MockModel:
         prog = [chords[0]] + rng.sample(chords[1:], 3)
         return " " + json.dumps(prog) + ', "explanation": "..."}'
 
-    def explanation(self, question, context="", system=None, plain_text=False):
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
         key = tf.KEY_RE.search(question["input"]).group(1)
         prog = tf.extract_progression_chords(question["input"])
         self.last_system = system
         if self.kind == "broken":
-            return f"In {key}, {(prog or ['C'])[0]} is the dominant and builds tension. Cmaj9 adds color."
-        opener = "Great question! " if system else ""
-        return opener + ap.fallback_explanation(key, prog or tf.key_chord_names(key, tf.KEY_CHORDS)[:1])
+            text = f"In {key}, {(prog or ['C'])[0]} is the dominant and builds tension. Cmaj9 adds color."
+        else:
+            opener = "Great question! " if system else ""
+            text = opener + ap.fallback_explanation(key, prog or tf.key_chord_names(key, tf.KEY_CHORDS)[:1])
+        if on_text:  # a draft word by word, like a real model writing
+            words = text.split(" ")
+            for i in range(1, len(words) + 1):
+                on_text(" ".join(words[:i]))
+        return text
 
     def next_chord(self, question, context=""):
         fields = {k.strip(): v.strip() for k, v in (p.split(":", 1) for p in question["input"].split(";") if ":" in p)}

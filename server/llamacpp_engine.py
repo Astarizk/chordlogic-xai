@@ -166,8 +166,9 @@ class LlamaCppModel:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def _complete(self, text, gen, stop=None, grammar=None, trim=False):
+    def _complete(self, text, gen, stop=None, grammar=None, on_text=None, trim=False):
         """One answer from llama-server. gen: inference_config.generation_kwargs() (+ max_new_tokens).
+        on_text: called with the text so far while the model writes (a draft for the learner).
         trim: if the answer hit the token limit, cut it back to its last full sentence."""
         body = {"prompt": text, "n_predict": gen["max_new_tokens"], "cache_prompt": True,
                 "temperature": gen.get("temperature", 0.0) if gen.get("do_sample") else 0.0,
@@ -178,7 +179,7 @@ class LlamaCppModel:
         if grammar:
             body["grammar"] = grammar
         with self.lock:
-            out = self._post("/completion", body)
+            out = self._stream(body, on_text) if on_text else self._post("/completion", body)
         content = out.get("content", "")
         # llama-server leaves the stop word out; the transformers version keeps it (app_pipeline reads up to "]")
         if out.get("stop_type") == "word" and out.get("stopping_word"):
@@ -186,6 +187,25 @@ class LlamaCppModel:
         if trim and out.get("stop_type") == "limit":
             content = trim_to_sentence(content)
         return content
+
+    def _stream(self, body, on_text):
+        """The same answer as _post("/completion"), read piece by piece ("stream": true). Returns the last piece's
+        fields (stop_type, stopping_word) with the whole text as "content"."""
+        req = urllib.request.Request(self.url + "/completion", data=json.dumps(dict(body, stream=True)).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        text, last = "", {}
+        with urllib.request.urlopen(req, timeout=600) as r:
+            for line in r:
+                line = line.decode("utf-8").strip()
+                if not line.startswith("data:"):
+                    continue
+                last = json.loads(line[5:])
+                if last.get("content"):
+                    text += last["content"]
+                    on_text(text)
+                if last.get("stop"):
+                    break
+        return dict(last, content=text)
 
     def _system(self, system, context):
         base = config.SYSTEM_PROMPT if system is None else system
@@ -197,11 +217,11 @@ class LlamaCppModel:
         gen = dict(ic.generation_kwargs("json", interactive=True), max_new_tokens=ap.PROG_MAX_NEW_TOKENS)
         return self._complete(chat_text(self._system(None, context), user_text(question), prefix), gen, stop=["]"])
 
-    def explanation(self, question, context="", system=None, plain_text=False):
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
         # the paper's explanation settings, with the app's token limit (512 in the paper, 300 for shorter answers)
         gen = dict(ic.generation_kwargs("explanation", interactive=True), max_new_tokens=settings.EXPLAIN_MAX_TOKENS)
         return self._complete(chat_text(self._system(system, context), user_text(question)), gen,
-                              grammar=NO_BRACE_GRAMMAR if plain_text else None,
+                              grammar=NO_BRACE_GRAMMAR if plain_text else None, on_text=on_text,
                               trim=settings.SHORT_ANSWERS)
 
     def next_chord(self, question, context=""):

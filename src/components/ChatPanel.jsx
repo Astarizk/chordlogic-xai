@@ -5,6 +5,8 @@
 //   messages — array of { id, sender: 'user'|'bot', text }
 //   onSend   — function(text) called when user sends a message
 //   isLoading — whether FretBot has a reply in progress
+//   draft     — the model's words while it writes, not checked yet:
+//               { text } or { retry: true } (null = nothing yet)
 //   status    — the model status (useModelStatus); a bot message's
 //               optional "source" says what produced that reply
 // ================================================================
@@ -17,13 +19,13 @@ import { sourceLabel } from '../utils/modelStatus';
 
 const SHORT_STATUS = { fine_tuned: 'Model online', other: 'Other model', mock: 'Mock mode', offline: 'Offline', checking: 'Checking…' };
 
-export default function ChatPanel({ messages, onSend, isLoading = false, status = { kind: 'checking' } }) {
+export default function ChatPanel({ messages, onSend, isLoading = false, draft = null, status = { kind: 'checking' } }) {
   const [input, setInput] = useState('');
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+  }, [messages, isLoading, draft]);
 
   const send = (text) => {
     const msg = (text ?? input).trim();
@@ -118,8 +120,12 @@ export default function ChatPanel({ messages, onSend, isLoading = false, status 
                   <span className="size-1.5 rounded-full bg-bot-accent" />
                   <span className="size-1.5 rounded-full bg-bot-accent" />
                 </span>
-                <span>Thinking…</span>
+                <span>{draft?.retry ? 'Checking another answer…' : draft?.text ? 'Checking…' : 'Thinking…'}</span>
               </div>
+              {/* The draft is faded: it has not passed the checks yet, and the checked answer replaces it. */}
+              {draft?.text && !draft.retry && (
+                <p className="mt-2 whitespace-pre-line italic opacity-50" aria-hidden="true">{draft.text}</p>
+              )}
             </div>
           </div>
         )}
