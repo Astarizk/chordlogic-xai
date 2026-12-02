@@ -16,33 +16,44 @@ dictionary still has 93 names, 31 open and 62 barre.
 
 ## Run it
 
-Two modes:
+Three modes:
 
 | Mode | What answers | Needs |
 |---|---|---|
-| `mock` (default) | A stand-in: valid chords of the key and the rule engine's explanation. Answers say `"model": "mock"` | Any computer with Python 3.12+ |
+| `mock` (default of the back end) | A stand-in: valid chords of the key and the rule engine's explanation. Answers say `"model": "mock"` | Any computer with Python 3.12+ |
 | `real` | The fine-tuned model (final: Run 3, 4-bit) | An NVIDIA GPU (4 GB+; tested on a GTX 1650), the adapter folder, the GPU packages |
+| `llamacpp` | The same Run 3 adapter through llama.cpp (`llamacpp_engine.py`) | A PC without an NVIDIA GPU (the AMD RX 6600 desktop), the `ChordLogic-Local` folder, Ollama's `llama3.2:3b` |
 
-### Mock mode (front-end work, any laptop)
+### On Windows: one terminal
 
-Windows:
+`start_fretbot.cmd` in the repository root starts the back end and the front end together, and Ctrl+C stops both
+(and llama.cpp's server). See `../HOW_TO_RUN.md`.
+
+```bash
+start_fretbot.cmd               # llamacpp (the AMD desktop)
+start_fretbot.cmd -Mode real    # the NVIDIA laptop
+start_fretbot.cmd -Mode mock    # front-end work, any computer
+```
+
+In llamacpp and mock modes the first run makes `server/.venv` and installs `requirements.txt` by itself. The tests
+need `requirements-dev.txt` (see "Tests" below).
+
+### Mock mode on Linux or macOS
 
 ```bash
 cd server
-py -3.12 -m venv .venv
-.venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python -m uvicorn app:app --port 8000
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+CHORDLOGIC_MODEL_MODE=mock .venv/bin/python -m uvicorn app:app --port 8000
 ```
 
-Linux or macOS: the same, with `python3 -m venv .venv` and `.venv/bin/python`.
-
-Then start the front end in another terminal (`npm run dev` in the repository root) and open
-http://localhost:3000. The Vite dev server forwards `/api` to port 8000.
+The front end (`npm run dev` in the repository root) then runs at http://localhost:3000. The Vite dev server
+forwards `/api` to port 8000.
 
 ### Real mode (the GPU server)
 
-On a Windows laptop with an NVIDIA GPU (the demo laptop), follow `../HOW_TO_RUN.md`: it uses the launcher
-`start_real_model.cmd`. On a Linux host:
+On a Windows laptop with an NVIDIA GPU (the demo laptop), follow `../HOW_TO_RUN.md` and run
+`start_fretbot.cmd -Mode real`. On a Linux host:
 
 1. Copy the adapter folder `chordlogic_final_lora_best/` (126 MB, from the research project:
    `MODEL/Results/retrain_2026-11-02/`) to the server. It is not in git.
@@ -257,7 +268,8 @@ The paper specifies this in Chapter III, "Session-based Conversational Memory"; 
 
 ```bash
 cd server
-.venv/Scripts/python -m pytest -q        # 417 tests, mock mode, no GPU
+.venv/Scripts/python -m pip install -r requirements-dev.txt   # once: pytest and httpx
+.venv/Scripts/python -m pytest -q        # mock mode, no GPU
 ```
 
 The tests cover:

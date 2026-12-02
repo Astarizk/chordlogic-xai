@@ -1,11 +1,84 @@
-# How to run ChordLogic-XAI with the fine-tuned model
+# How to run ChordLogic-XAI (FretBot)
 
-This runs the web app (FretBot) on one Windows laptop with an NVIDIA GPU and the team's fine-tuned model:
-Llama-3.2-3B-Instruct in 4-bit plus the Run 3 LoRA adapter. This is the setup of the paper's results.
+FretBot is two programs: the back end (Python, port 8000), which runs the model and the guardrail, and the front end
+(Node, port 3000), the web page. **One script starts both from one terminal:** `start_fretbot.cmd` in this folder.
 
-Two programs run at the same time:
-- the back end (Python, port 8000), which loads the model on the GPU;
-- the front end (Node, port 3000), the web page.
+| PC | Command | What answers |
+|---|---|---|
+| AMD desktop (RX 6600), no NVIDIA GPU | `start_fretbot.cmd` | the fine-tuned model through llama.cpp |
+| NVIDIA laptop | `start_fretbot.cmd -Mode real` | the fine-tuned model on the GPU: **the setup of the paper's results** |
+| Any computer (front-end work) | `start_fretbot.cmd -Mode mock` | a stand-in, no model |
+
+## Start it (every time)
+
+1. Open one terminal in the `chordlogic-xai` folder (in File Explorer: right-click the folder, "Open in Terminal").
+   You can also double-click `start_fretbot.cmd` for the default mode.
+2. Run the command for your PC from the table above, for example:
+
+   ```
+   .\start_fretbot.cmd
+   ```
+
+   The script:
+   - checks the files and tools it needs and says what is missing;
+   - on the first run, makes `server\.venv` and installs the packages (AMD and mock modes; the NVIDIA laptop needs
+     the one-time setup below);
+   - starts the back end and waits until the model is loaded;
+   - prints `model`, `fine_tuned` and `adapter_is_run3` from http://localhost:8000/api/health;
+   - starts the web page and opens http://localhost:3000 in the browser.
+3. **To stop, press Ctrl+C in that terminal.** It stops the back end, the web page and llama.cpp's server. If the
+   window then asks "Terminate batch job (Y/N)?", type `Y`.
+
+The back end's and the web page's messages both show in the same terminal.
+
+## AMD desktop (llama.cpp)
+
+This runs the team's fine-tuned model on a PC **without an NVIDIA GPU**, such as the AMD RX 6600 desktop. It uses
+llama.cpp (Vulkan) from the `ChordLogic-Local` folder instead of PyTorch.
+
+What is the same as the NVIDIA setup: the Run 3 adapter, the prompts, the generation settings, and every guardrail
+check (rule engine, Music21, the chord dictionary, Pydantic).
+What is different: the 4-bit base model file is Ollama's `llama3.2:3b` (Q4_K_M GGUF), not bitsandbytes nf4, so the
+answers can differ a little from the paper's Colab results. **Report the paper's numbers from the NVIDIA setup only.**
+
+The adapter file `ChordLogic-Local\adapters_gguf\final_model\adapter.gguf` is exactly Run 3's adapter converted with
+`to_gguf.py` (checked 2026-11-29: converting `chordlogic_final_lora_best` again gives the same file, SHA-256
+`b180bb8f…`). The status bar turns green only when the file matches.
+
+### What you need
+
+- The `ChordLogic-Local` folder (llama.cpp and the adapter). The script looks for it next to `chordlogic-xai`
+  (`GitaBase\ChordLogic-Local`). If it is somewhere else, set its path before you start:
+
+  ```
+  $env:CHORDLOGIC_LOCAL = "D:\path\to\ChordLogic-Local"
+  .\start_fretbot.cmd
+  ```
+
+- Ollama with `llama3.2:3b` pulled (`ollama pull llama3.2:3b`). Ollama itself does not need to be running.
+- Python 3.12 or newer and Node.js 20 or newer.
+
+### One-time setup
+
+Nothing more: the first `start_fretbot.cmd` makes `server\.venv`, installs `server\requirements.txt` (FastAPI,
+Uvicorn, Pydantic, Music21; no PyTorch, no CUDA) and runs `npm install`.
+
+### Check
+
+The status bar should be green: **"Fine-tuned model online (llama.cpp)"**, on AMD Radeon RX 6600. The terminal and
+http://localhost:8000/api/health show `model = llamacpp`, `fine_tuned = True`, `adapter_is_run3 = True`.
+
+### Speed
+
+On the RX 6600 (2026-12-02) a chord lookup takes about 2 s, a progression with its explanation about 7 to 8 s, an
+explanation about 6 s and a next chord about 6 s. The model writes about 31 tokens per second. The back end starts
+llama.cpp with flash attention on and gives one short warm-up answer before the first learner asks something. To
+time it yourself, start FretBot and run `server\.venv\Scripts\python server\time_answers.py` in another terminal.
+See `docs\HOW_TO_MAKE_FRETBOT_FASTER.txt` for what was tried and what would make it faster.
+
+## NVIDIA laptop (real mode, the paper's setup)
+
+This runs Llama-3.2-3B-Instruct in 4-bit plus the Run 3 LoRA adapter on an NVIDIA GPU.
 
 Measured on a GTX 1650 (4 GB), 2026-11-06:
 - the model loads in 33 s and uses about 2.5 GB of GPU memory;
@@ -13,7 +86,7 @@ Measured on a GTX 1650 (4 GB), 2026-11-06:
 
 An RTX 3050 should be faster.
 
-## 1. What you need
+### What you need
 
 - **Computer:** Windows 10 or 11, 64-bit, with an NVIDIA GPU with 4 GB or more (for example an RTX 3050).
 - **NVIDIA driver 580 or newer.** In a terminal, `nvidia-smi` shows the driver version. If it is older, update it
@@ -33,11 +106,20 @@ Gitabase\
     MODEL\Results\retrain_2026-11-02\chordlogic_final_lora_best\    the Run 3 adapter (126 MB)
 ```
 
-If the adapter is somewhere else, change the adapter path at the top of `server\start_real_model.cmd`.
+If the adapter is somewhere else, set its path before you start:
 
-## 2. One-time setup
+```
+$env:CHORDLOGIC_ADAPTER_DIR = "D:\path\to\chordlogic_final_lora_best"
+.\start_fretbot.cmd -Mode real
+```
 
-In the commands, replace `C:\path\to\Gitabase` with the folder's real location.
+The same works for `CHORDLOGIC_PYTHON` (another Python environment) and `HF_HOME` (put the 6.4 GB base-model download
+on another drive).
+
+### One-time setup
+
+The GPU packages are not installed by the script. In the commands, replace `C:\path\to\Gitabase` with the folder's
+real location.
 
 1. If the folder came from another computer, delete `chordlogic-xai\server\.venv`. A Python environment works only on
    the computer that made it.
@@ -59,60 +141,60 @@ In the commands, replace `C:\path\to\Gitabase` with the folder's real location.
    It must print `True` and the GPU's name, for example `NVIDIA GeForce RTX 3050 Laptop GPU`. If it prints `False`,
    update the NVIDIA driver; on a laptop, also set Windows to use the NVIDIA GPU for Python (Settings, System,
    Display, Graphics).
-4. Install the web packages:
 
-   ```
-   cd "C:\path\to\Gitabase\chordlogic-xai"
-   npm install
-   ```
+The first `start_fretbot.cmd -Mode real` runs `npm install` by itself.
 
-## 3. Start it (every time)
+### Start and check
 
-Plug the laptop in: on battery, the GPU slows down.
+Plug the laptop in: on battery, the GPU slows down. Then run `.\start_fretbot.cmd -Mode real`.
 
-1. **Back end:** double-click `chordlogic-xai\server\start_real_model.cmd` and leave its window open.
-   - The first start downloads the base model (about 6.4 GB) into `%USERPROFILE%\.cache\huggingface`. To put it on
-     another drive, remove `rem` from the `HF_HOME` line at the top of the launcher.
-   - The model then loads in under a minute.
-2. **Front end:** in a second terminal:
+- The first start downloads the base model (about 6.4 GB) into `%USERPROFILE%\.cache\huggingface`. The script waits
+  up to an hour for it. After that the model loads in under a minute.
+- **Check that the fine-tuned model answers.** Check either of these:
+  - The status bar at the top is green, "Fine-tuned model online", with "Run 3 LoRA adapter (0e82b706…) on NVIDIA
+    GeForce RTX 3050…".
+  - The terminal (or http://localhost:8000/api/health) shows `fine_tuned = True`, `adapter_is_run3 = True` and the
+    GPU's name.
+- **Ask FretBot**, for example "Give me a beginner chord progression in G major and explain it."
+  - Each reply names its source: "Fine-tuned model · checked by the guardrail", or "Safe Default" when the program
+    had to write part of the answer.
+  - The model answers one message at a time.
 
-   ```
-   cd "C:\path\to\Gitabase\chordlogic-xai"
-   npm run dev
-   ```
+**Before a demo:** start FretBot at least 5 minutes early, check the green status bar, and send one test message, so
+that the first audience question is not the first answer.
 
-   Open http://localhost:3000.
-3. **Check that the fine-tuned model answers.** Check either of these:
-   - The status bar at the top is green, "Fine-tuned model online", with "Run 3 LoRA adapter (0e82b706…) on NVIDIA
-     GeForce RTX 3050…".
-   - http://localhost:8000/api/health shows `"fine_tuned": true`, `"adapter_is_run3": true` and the GPU's name.
-4. **Ask FretBot**, for example "Give me a beginner chord progression in G major and explain it."
-   - Each reply names its source: "Fine-tuned model · checked by the guardrail", or "Safe Default" when the program
-     had to write part of the answer.
-   - The model answers one message at a time.
+## Mock mode (front-end work, any computer)
 
-To stop, close both windows (or press Ctrl+C in each).
+`.\start_fretbot.cmd -Mode mock` needs only Python 3.12+ and Node.js. A stand-in writes valid chords of the key and
+the rule engine's explanation; the status bar is amber "Mock mode". Nothing to set up: the first run installs
+everything.
 
-**Before a demo:** start the back end at least 5 minutes early, check the green status bar, and send one test
-message, so that the first audience question is not the first answer.
-
-## 4. If something goes wrong
+## If something goes wrong
 
 | Problem | Fix |
 |---|---|
-| The launcher says "Python not found" | Do step 2.2 |
-| The launcher says "Adapter not found" | Correct the adapter path at the top of `start_real_model.cmd` |
-| The back end stops with "No CUDA GPU" | Step 2.3 printed `False`: update the NVIDIA driver, or reinstall torch with the `cu130` line |
-| Status bar red "Back end offline" | The back end window is closed or still loading, or another program uses port 8000 |
-| Status bar amber "Mock mode" | The back end was started without the launcher; use `start_real_model.cmd` |
+| "Port 8000 (or 3000, 8081) is already in use" | FretBot is already running in another window, or an old one did not stop. Close that window, or end the process the message names in Task Manager |
+| "Python 3.12 or newer was not found" | Install Python from python.org |
+| "Node.js (npm) was not found" | Install Node.js LTS from nodejs.org, then open a new terminal |
+| "pip install failed" | `server\.venv` may come from another computer: delete it and start again |
+| "llama.cpp not found" | Set `CHORDLOGIC_LOCAL` to the `ChordLogic-Local` folder (AMD section) |
+| "The base model was not found" | Run `ollama pull llama3.2:3b` |
+| "The back end stopped while starting" in AMD mode | Read `server\data\llama-server.log` |
+| Port 8081 is busy (AMD) | Set `$env:CHORDLOGIC_LLAMA_PORT = "8082"` before starting |
+| "Python not found" in real mode | Do the NVIDIA one-time setup, step 2 |
+| "Adapter not found" in real mode | Set `CHORDLOGIC_ADAPTER_DIR` to the `chordlogic_final_lora_best` folder |
+| The back end stops with "No CUDA GPU" | Step 3 printed `False`: update the NVIDIA driver, or reinstall torch with the `cu130` line |
+| Status bar red "Back end offline" | The back end is still loading or stopped: read the terminal |
+| Status bar amber "Mock mode" | You started with `-Mode mock` |
 | Status bar amber "the adapter is NOT Run 3" | The path points to another run's adapter; use `retrain_2026-11-02\chordlogic_final_lora_best` |
-| "CUDA out of memory" | Close other programs that use the GPU (games, video editors, other model tools such as Ollama), then restart the back end |
+| "CUDA out of memory" | Close other programs that use the GPU (games, video editors, other model tools such as Ollama), then start again |
 | "No matching distribution found for torch==2.14.1" | Use 64-bit Python 3.12 or 3.13 |
 | The download stops or the disk is full | Free about 8 GB, or set `HF_HOME` to another drive, then start again (the download resumes) |
+| "running scripts is disabled on this system" | Run `start_fretbot.cmd`, not `start_fretbot.ps1`: the `.cmd` allows the script for this run only |
 
-## 5. Notes for measuring
+## Notes for measuring
 
-- This is the paper's setup (4-bit on an NVIDIA GPU). The answers are sampled, so single replies vary from run to
+- The paper's setup is real mode (4-bit on an NVIDIA GPU). The answers are sampled, so single replies vary from run to
   run.
 - Each API answer has `timings_ms` (total, model, memory read and write) for Table 4.8; `server\locustfile.py` runs
   the load test.

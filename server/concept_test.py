@@ -3,7 +3,7 @@
     python concept_test.py results.jsonl
 
 Each question should be read as the expected glossary term and answered from the glossary, with no model call. Start
-the back end with start_real_model.cmd first.
+FretBot with start_fretbot.cmd -Mode real first (in the repository root).
 """
 
 import json

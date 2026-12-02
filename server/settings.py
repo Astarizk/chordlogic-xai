@@ -34,7 +34,7 @@ RUN3_ADAPTER_SHA256 = _env("CHORDLOGIC_EXPECTED_ADAPTER_SHA256",
                            "0e82b706a1d47d606eb85ddc8242318637cc51a9c57e4290c606fba7a22a32ce")
 BASE_MODEL_ID = os.environ["CHORDLOGIC_MODEL_ID"]
 
-# llamacpp mode (llamacpp_engine.py, HOW_TO_RUN_AMD.md). The defaults fit the team's folder: ChordLogic-Local next to
+# llamacpp mode (llamacpp_engine.py, HOW_TO_RUN.md). The defaults fit the team's folder: ChordLogic-Local next to
 # chordlogic-xai, and Ollama's llama3.2:3b file in the user's .ollama folder.
 _LOCAL_DIR = SERVER_DIR.parent.parent / "ChordLogic-Local"
 LLAMA_DIR = _env("CHORDLOGIC_LLAMA_DIR", str(_LOCAL_DIR / "llama.cpp"))
