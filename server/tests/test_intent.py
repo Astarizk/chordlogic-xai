@@ -126,3 +126,38 @@ def test_the_built_progression_uses_the_named_chords(client):
     from conftest import ask
     d = ask(client, "I want to play a guitar that starts with Bm and rest is G")
     assert d["intent"] == "progression_generation" and {"Bm", "G"} <= set(d["progression"])
+
+
+@pytest.mark.parametrize("text, key, genre", [
+    ("Chord progression of Bm. Genre: rock", "B minor", "rock"),
+    ("Chord progression of Bm", "B minor", None),
+    ("progression for Am", "A minor", None),
+    ("Give me a chord progression of Bm", "B minor", None),
+    ("Chord progression of C", "C major", None),
+    ("progression in E minor", "E minor", None),
+])
+def test_progression_of_one_chord_names_the_key(text, key, genre):
+    req = read_request(text, None, None, None, None)
+    assert (req.intent, req.key, req.genre) == ("progression_generation", key, genre)
+
+
+@pytest.mark.parametrize("text, chords", [
+    ("What is the chord progression of G, D, and G major", ["G", "D"]),
+    ("Explain the progression of G D Em C", ["G", "D", "Em", "C"]),
+])
+def test_progression_of_a_chord_list_is_still_explained(text, chords):
+    req = read_request(text, None, None, None, None)
+    assert req.intent == "progression_explanation" and req.chords == chords
+
+
+@pytest.mark.parametrize("text", ["Bm", "show me Bm", "what is Bm"])
+def test_a_chord_alone_is_still_a_lookup(text):
+    req = read_request(text, None, None, None, None)
+    assert req.intent in ("chord_lookup", "concept") and "Bm" in (req.chords + [req.subject])
+
+
+def test_a_rock_progression_of_bm_is_a_progression_with_the_genre_noted(client):
+    from conftest import ask
+    d = ask(client, "Chord progression of Bm. Genre: rock")
+    assert d["intent"] == "progression_generation" and d["key"] == "B minor" and d["genre"] == "rock"
+    assert d["status"] == "ok" and "genre_note" in d["validation_report"]

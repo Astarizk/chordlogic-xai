@@ -44,6 +44,9 @@ _KEY_WORD_RE = re.compile(r"(?<![A-Za-z0-9#/])([A-Ga-g])(#|b|-sharp| sharp|-flat
 # A key name cannot be followed by another chord name: "in G D Em C" is a list of chords, not the key of G.
 _KEY_SHORT_RE = re.compile(r"\b(?:in|key of|key)\s+(?:the\s+key\s+of\s+)?([A-G][#b]?)(m)?(?![A-Za-z0-9#/])"
                            r"(?!\s+[A-G][#b]?(?:maj7|m7|m|7)?(?:/[A-G][#b]?)?(?:\s|,|-|\?|\.|$))")
+# "a chord progression of Bm" names the key B minor; "the progression of G, D and C" is a list of chords
+_PROGRESSION_OF_RE = re.compile(r"\bprogressions?\s+(?:of|for|on|from)\s+([A-G][#b]?)(m)?(?![A-Za-z0-9#/])"
+                                r"(?!\s*(?:[,–—-]|\band\b)?\s*[A-G][#b]?(?:maj7|m7|m|7)?(?:/[A-G][#b]?)?(?:\s|,|-|\?|\.|$))")
 _NUMERAL_SEQ_RE = re.compile(rf"(?<![A-Za-z#]){NUMERAL}(?:\s*[-–—,]\s*{NUMERAL})+(?![A-Za-z0-9])")
 _NUMERAL_ASK_RE = re.compile(rf"(?:\bnumeral\s+|\b(?:does|is)\s+(?:the\s+)?)({NUMERAL})(?![A-Za-z0-9])"
                              rf"|(?<![A-Za-z#])({NUMERAL})\s+(?:chord\s+)?(?:mean|stand|refer|point)")
@@ -216,7 +219,7 @@ def find_keys(text):
     entries, so none of its letters is later read as the chord A."""
     hits = [(_key_name(m.group(1), m.group(2), m.group(3)), m.span()) for m in _KEY_WORD_RE.finditer(text)]
     taken = [s for _, s in hits]
-    for m in _KEY_SHORT_RE.finditer(text):
+    for m in [*_KEY_SHORT_RE.finditer(text), *_PROGRESSION_OF_RE.finditer(text)]:
         if not any(a < m.end() and m.start() < b for a, b in taken):
             hits.append((_key_name(m.group(1)[0], m.group(1)[1:], "minor" if m.group(2) else "major"), m.span()))
     return sorted([h for h in hits if h[0]], key=lambda h: h[1][0])
