@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import threading
 import zlib
 
@@ -46,6 +47,21 @@ TEACHER_PROMPT = (
     "teacher in a one-on-one lesson. First respond to what they said or asked. Use short sentences and everyday words, "
     "and explain any music word the first time you use it. Use only the chords and facts given in the question, and "
     "call a chord open or barre only when the facts say so. End with one encouraging tip or a next step.")
+# Shorter answers (settings.SHORT_ANSWERS): one more line, so the model ends before the token limit.
+SHORT_ANSWER_LINE = " Keep your answer short: about 4 to 6 sentences."
+if settings.SHORT_ANSWERS:
+    TEACHER_PROMPT += SHORT_ANSWER_LINE
+
+_SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s|$)")
+
+
+def trim_to_sentence(text):
+    """An answer that hit the token limit stops in the middle of a sentence: cut it back to its last full sentence.
+    Text with no full sentence is kept as it is."""
+    end = None
+    for end in _SENTENCE_END.finditer(text):
+        pass
+    return text[:end.end()] if end else text
 
 
 class RealModel:
@@ -71,12 +87,14 @@ class RealModel:
         self.lock = threading.Lock()
         self.prog_gen = dict(ic.generation_kwargs("json", interactive=True), max_new_tokens=ap.PROG_MAX_NEW_TOKENS,
                              stop_strings=["]"], tokenizer=tokenizer)  # the same settings as app_pipeline.model_writers
-        self.expl_gen = ic.generation_kwargs("explanation", interactive=True)
+        # the paper's explanation settings, with the app's token limit (512 in the paper, 300 for shorter answers)
+        self.expl_gen = dict(ic.generation_kwargs("explanation", interactive=True),
+                             max_new_tokens=settings.EXPLAIN_MAX_TOKENS)
         from inference_prefill import FIELD_MAX_NEW_TOKENS
         # the next-chord test's settings (next_chord_eval.model_answerer, prefill "fields"): greedy, chord only
         self.next_gen = dict(ic.generation_kwargs("json", interactive=False), max_new_tokens=FIELD_MAX_NEW_TOKENS)
 
-    def _generate(self, question, gen, prefix="", context="", system=None):
+    def _generate(self, question, gen, prefix="", context="", system=None, trim=False):
         import torch
 
         from dataset_prep import record_to_messages
@@ -99,7 +117,11 @@ class RealModel:
             with torch.no_grad():
                 out = self.model.generate(input_ids=input_ids, attention_mask=torch.ones_like(input_ids), **gen,
                                           use_cache=True, pad_token_id=self.tokenizer.pad_token_id)
-            return self.tokenizer.decode(out[0][input_ids.shape[1]:], skip_special_tokens=True)
+            new = out[0][input_ids.shape[1]:]
+            text = self.tokenizer.decode(new, skip_special_tokens=True)
+            if trim and len(new) >= gen["max_new_tokens"]:
+                text = trim_to_sentence(text)
+            return text
 
     def progression(self, question, prefix, context=""):
         return self._generate(question, self.prog_gen, prefix, context)
@@ -112,7 +134,7 @@ class RealModel:
                 vocab = len(self.tokenizer)
                 self._no_brace = [[i] for i in range(vocab) if "{" in self.tokenizer.decode([i])]
             gen = dict(gen, bad_words_ids=self._no_brace)
-        return self._generate(question, gen, "", context, system)
+        return self._generate(question, gen, "", context, system, trim=settings.SHORT_ANSWERS)
 
     def next_chord(self, question, context=""):
         from inference_prefill import close_field_answer, next_chord_field_prefix

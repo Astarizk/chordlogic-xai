@@ -57,6 +57,12 @@ MAX_PROMPT_TOKENS = int(_env("CHORDLOGIC_MAX_PROMPT_TOKENS", "1024"))
 # (74.4%) was run without it; set 0 to switch the block off.
 MEMORY_IN_PROMPT = _env("CHORDLOGIC_MEMORY_IN_PROMPT", "1") == "1"
 
+# Shorter answers (2026-12-02, for speed): the teacher prompt asks for about 4 to 6 sentences and an explanation stops
+# at 300 tokens, cut back to its last full sentence. CHORDLOGIC_SHORT_ANSWERS=0 gives back the paper's setup exactly
+# (no prompt line, 512 tokens, no trimming). CHORDLOGIC_EXPLAIN_MAX_TOKENS changes only the token limit.
+SHORT_ANSWERS = _env("CHORDLOGIC_SHORT_ANSWERS", "1") == "1"
+EXPLAIN_MAX_TOKENS = int(_env("CHORDLOGIC_EXPLAIN_MAX_TOKENS", "300" if SHORT_ANSWERS else "512"))
+
 DEBUG = _env("CHORDLOGIC_DEBUG", "0") == "1"  # enables POST /api/debug/raw (local prompt tuning only)
 RATE_LIMIT_PER_MINUTE = int(_env("CHORDLOGIC_RATE_LIMIT_PER_MINUTE", "20"))  # per session and per client address
 MAX_PROMPT_CHARS = 500

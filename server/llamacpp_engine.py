@@ -12,7 +12,8 @@ The model answers the same three calls as the real mode (engine.RealModel), with
   - the same chat layout as training: the training system prompt (or FretBot's teacher prompt), the fixed date
     "26 Jul 2024", the question, and the answer prefix the program writes (app_pipeline.progression_prefix);
   - the same settings: temperature 0.6 / top-p 0.9 for chord lists and explanations, greedy for the next chord,
-    at most 64 tokens for a chord list (it stops at "]"), 512 for an explanation, 12 for a next chord;
+    at most 64 tokens for a chord list (it stops at "]"), settings.EXPLAIN_MAX_TOKENS for an explanation (512 in
+    the paper, 300 with shorter answers), 12 for a next chord;
   - "plain_text" (no "{" allowed) is done with a grammar instead of a list of banned tokens.
 Every answer still goes through the same guardrail (rule engine, Music21, the chord dictionary, Pydantic).
 
@@ -36,6 +37,7 @@ import settings  # noqa: F401  (puts model_code/ on the import path first)
 import app_pipeline as ap
 import config
 import inference_config as ic
+from engine import trim_to_sentence
 
 log = logging.getLogger("chordlogic")
 
@@ -164,8 +166,9 @@ class LlamaCppModel:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def _complete(self, text, gen, stop=None, grammar=None):
-        """One answer from llama-server. gen: inference_config.generation_kwargs() (+ max_new_tokens)."""
+    def _complete(self, text, gen, stop=None, grammar=None, trim=False):
+        """One answer from llama-server. gen: inference_config.generation_kwargs() (+ max_new_tokens).
+        trim: if the answer hit the token limit, cut it back to its last full sentence."""
         body = {"prompt": text, "n_predict": gen["max_new_tokens"], "cache_prompt": True,
                 "temperature": gen.get("temperature", 0.0) if gen.get("do_sample") else 0.0,
                 "top_p": gen.get("top_p", 1.0) if gen.get("do_sample") else 1.0,
@@ -180,6 +183,8 @@ class LlamaCppModel:
         # llama-server leaves the stop word out; the transformers version keeps it (app_pipeline reads up to "]")
         if out.get("stop_type") == "word" and out.get("stopping_word"):
             content += out["stopping_word"]
+        if trim and out.get("stop_type") == "limit":
+            content = trim_to_sentence(content)
         return content
 
     def _system(self, system, context):
@@ -193,9 +198,11 @@ class LlamaCppModel:
         return self._complete(chat_text(self._system(None, context), user_text(question), prefix), gen, stop=["]"])
 
     def explanation(self, question, context="", system=None, plain_text=False):
-        gen = ic.generation_kwargs("explanation", interactive=True)
+        # the paper's explanation settings, with the app's token limit (512 in the paper, 300 for shorter answers)
+        gen = dict(ic.generation_kwargs("explanation", interactive=True), max_new_tokens=settings.EXPLAIN_MAX_TOKENS)
         return self._complete(chat_text(self._system(system, context), user_text(question)), gen,
-                              grammar=NO_BRACE_GRAMMAR if plain_text else None)
+                              grammar=NO_BRACE_GRAMMAR if plain_text else None,
+                              trim=settings.SHORT_ANSWERS)
 
     def next_chord(self, question, context=""):
         prefix = next_chord_field_prefix(question["input"])

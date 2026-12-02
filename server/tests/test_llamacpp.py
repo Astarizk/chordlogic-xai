@@ -107,7 +107,7 @@ def test_a_progression_uses_the_paper_settings(llama_client):
     assert prog["prompt"].endswith(ap.progression_prefix("G major")) and prog["stop"] == ["]"]
     assert (prog["n_predict"], prog["temperature"], prog["top_p"]) == (ap.PROG_MAX_NEW_TOKENS, 0.6, 0.9)
     assert config.SYSTEM_PROMPT in prog["prompt"]  # the chord list keeps the training prompt
-    assert expl["grammar"] == le.NO_BRACE_GRAMMAR and expl["n_predict"] == 512
+    assert expl["grammar"] == le.NO_BRACE_GRAMMAR and expl["n_predict"] == settings.EXPLAIN_MAX_TOKENS
     assert "FretBot" in expl["prompt"]  # the explanation is the teacher's
 
 
