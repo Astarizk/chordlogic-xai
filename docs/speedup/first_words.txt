@@ -1,0 +1,8 @@
+first words  2.21 s  checked answer  5.55 s  status=ok  retries=0  Explain G D Em C in G major
+first words  2.09 s  checked answer  5.35 s  status=ok  retries=0  Explain G D Em C in G major
+first words  2.09 s  checked answer  5.81 s  status=ok  retries=0  Explain G D Em C in G major
+  median: first words 2.09 s, checked answer 5.55 s
+first words  3.64 s  checked answer  7.69 s  status=ok  retries=0  Give me a beginner chord progression in G major
+first words  5.05 s  checked answer  9.11 s  status=ok  retries=1  Give me a beginner chord progression in G major
+first words  4.13 s  checked answer  7.29 s  status=ok  retries=1  Give me a beginner chord progression in G major
+  median: first words 4.13 s, checked answer 7.69 s

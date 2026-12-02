@@ -1,0 +1,22 @@
+  2.15 s  status=ok  retries=0  Show me a G chord
+  2.04 s  status=ok  retries=0  Show me a G chord
+  2.06 s  status=ok  retries=0  Show me a G chord
+  8.63 s  status=ok  retries=0  Give me a beginner chord progression in G major
+  8.00 s  status=ok  retries=1  Give me a beginner chord progression in G major
+  6.13 s  status=ok  retries=0  Give me a beginner chord progression in G major
+  6.78 s  status=ok  retries=0  Explain G D Em C in G major
+  5.64 s  status=ok  retries=0  Explain G D Em C in G major
+  6.08 s  status=ok  retries=0  Explain G D Em C in G major
+  7.49 s  status=ok  retries=0  What comes after G D Em?
+  6.33 s  status=ok  retries=0  What comes after G D Em?
+  6.17 s  status=ok  retries=0  What comes after G D Em?
+
+Median seconds per question
+    2.06 s  Show me a G chord
+    8.00 s  Give me a beginner chord progression in G major
+    6.08 s  Explain G D Em C in G major
+    6.33 s  What comes after G D Em?
+  Average of medians: 5.62 s
+
+Model writing speed: 30.9 tokens/s (median of 16 calls)
+Prompt reading speed: 179.9 tokens/s (median of 7 calls)
