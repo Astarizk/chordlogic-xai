@@ -85,7 +85,9 @@ export default function App() {
   };
 
   // ── Fretboard panel content ──────────────────────────────────
-  const FretboardPanel = () => (
+  // A plain element, not a component made inside App: a new component on every redraw would
+  // rebuild the panel each time (losing its scroll position).
+  const fretboardPanel = (
     <div className="min-w-0 flex flex-col gap-5 p-4 sm:p-6 overflow-y-auto flex-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-center gap-2 text-sm text-foreground font-semibold">
@@ -139,7 +141,8 @@ export default function App() {
   );
 
   // ── Chat panel content ───────────────────────────────────────
-  const ChatPanelWrapper = () => (
+  // Also a plain element: App redraws for every draft word, and the chat must keep its scroll and typed text.
+  const chatPanel = (
     <ChatPanel messages={messages} onSend={handleSend} isLoading={pendingReplies > 0} draft={draft} status={status} />
   );
 
@@ -249,7 +252,7 @@ export default function App() {
       {/* ── Mobile: single active panel ── */}
       <div className="mobile-workspace mx-auto w-full max-w-7xl flex flex-col lg:hidden px-4 sm:px-6 py-4">
         <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border bg-secondary overflow-hidden">
-        {mobileTab === 'fretboard' ? <FretboardPanel /> : <ChatPanelWrapper />}
+        {mobileTab === 'fretboard' ? fretboardPanel : chatPanel}
         </div>
       </div>
 
@@ -265,7 +268,7 @@ export default function App() {
             </h2>
           </div>
           <div className="flex-1 overflow-y-auto">
-            <FretboardPanel />
+            {fretboardPanel}
           </div>
         </div>
 
@@ -280,7 +283,7 @@ export default function App() {
             </div>
             <p className="font-chat text-xs text-muted-foreground mt-1">Ask a question or use the shortcuts below</p>
           </div>
-          <ChatPanelWrapper />
+          {chatPanel}
         </div>
       </main>
     </div>

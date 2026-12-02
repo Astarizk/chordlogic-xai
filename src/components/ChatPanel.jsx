@@ -21,11 +21,22 @@ const SHORT_STATUS = { fine_tuned: 'Model online', other: 'Other model', mock: '
 
 export default function ChatPanel({ messages, onSend, isLoading = false, draft = null, status = { kind: 'checking' } }) {
   const [input, setInput] = useState('');
-  const bottomRef = useRef(null);
+  const listRef = useRef(null);
+
+  // Scroll only the message list (not the whole page) to its bottom. Smooth for a new message.
+  // While draft words arrive (many times a second), jump straight there, so the scrolls do not fight.
+  const scrollToEnd = (behavior) => {
+    const list = listRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior });
+  };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading, draft]);
+    scrollToEnd('smooth');
+  }, [messages, isLoading]);
+
+  useEffect(() => {
+    if (draft) scrollToEnd('auto');
+  }, [draft]);
 
   const send = (text) => {
     const msg = (text ?? input).trim();
@@ -57,7 +68,7 @@ export default function ChatPanel({ messages, onSend, isLoading = false, draft =
       </div>
 
       {/* ── Messages ── */}
-      <div className="min-h-24 flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4" role="log" aria-label="FretBot conversation" aria-live="polite">
+      <div ref={listRef} className="min-h-24 flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4" role="log" aria-label="FretBot conversation" aria-live="polite">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -129,7 +140,6 @@ export default function ChatPanel({ messages, onSend, isLoading = false, draft =
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {/* ── Quick chord chips ── */}
