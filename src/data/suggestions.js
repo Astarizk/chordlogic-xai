@@ -34,6 +34,7 @@ export const QUICK_SUGGESTIONS = [
   'Give me a beginner progression in G major',
   'I want to play guitar that starts with Em',
   'Give me chords for a sad song',
+  'Give me chords for a happy song',
   'What chords go with D?',
   'Make a progression with C and F',
   'Explain G D Em C in G major',
