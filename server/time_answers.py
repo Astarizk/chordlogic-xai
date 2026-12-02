@@ -1,6 +1,6 @@
 r"""Times FretBot's answers so we can compare before and after a speed change.
 
-Start the back end first (start_llamacpp_model.cmd), then run from the server folder:
+Start FretBot first (start_fretbot.cmd in the repository root). Then, in another terminal, run from the server folder:
     .venv\Scripts\python time_answers.py
 It asks the same questions 3 times each and prints the seconds per answer.
 It also reads the llama.cpp log and prints how fast the model writes (tokens per second).
@@ -55,14 +55,15 @@ def main():
         with open(LOG, encoding="utf-8", errors="replace") as f:
             f.seek(log_start)
             text = f.read()
-        prompt = [float(x) for x in re.findall(r"prompt eval time.*?([\d.]+) tokens per second", text)]
-        gen = [float(x) for x in re.findall(r"\n\s*eval time.*?([\d.]+) tokens per second", text)]
+        # Log lines look like "... | task 24 |        eval time =  3805.29 ms /  119 tokens (..., 31.01 tokens per second)"
+        gen = [float(x) for x in re.findall(r"\|\s+eval time =.*?([\d.]+) tokens per second", text)]
+        # Skip prompts of 1 token: those were already in the cache, so their speed means nothing.
+        prompt = [float(x) for n, x in re.findall(r"prompt eval time =.*?/\s*(\d+) tokens.*?([\d.]+) tokens per second",
+                                                  text) if int(n) > 1]
         if gen:
             print(f"\nModel writing speed: {statistics.median(gen):.1f} tokens/s (median of {len(gen)} calls)")
         if prompt:
-            print(f"Prompt reading speed: {statistics.median(prompt):.1f} tokens/s")
-        whole = LOG.read_text(encoding="utf-8", errors="replace")
-        print("flash attention on:", "yes" if re.search(r"flash_attn\s*=\s*(1|enabled|on)", whole) else "check the log")
+            print(f"Prompt reading speed: {statistics.median(prompt):.1f} tokens/s (median of {len(prompt)} calls)")
 
 
 if __name__ == "__main__":

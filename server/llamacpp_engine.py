@@ -1,5 +1,5 @@
 """The fine-tuned model through llama.cpp ("llamacpp" mode): for a PC without an NVIDIA GPU, such as the team's AMD
-RX 6600 desktop. Set CHORDLOGIC_MODEL_MODE=llamacpp (start_llamacpp_model.cmd does it).
+RX 6600 desktop. Set CHORDLOGIC_MODEL_MODE=llamacpp (start_fretbot.cmd in the repository root does it).
 
 What runs: llama.cpp's own server (llama-server.exe, Vulkan build, from ChordLogic-Local\\llama.cpp) with
   - the base model: Ollama's llama3.2:3b file (Llama 3.2 3B Instruct, 4-bit GGUF), and
@@ -100,17 +100,25 @@ class LlamaCppModel:
             for path, what in ((exe, "llama-server"), (base_gguf, "the base model (Ollama's llama3.2:3b file)"),
                                (adapter_gguf, "the adapter (adapter.gguf)")):
                 if not os.path.isfile(path):
-                    raise RuntimeError(f"Not found: {what}: {path!r}. See HOW_TO_RUN_AMD.md.")
+                    raise RuntimeError(f"Not found: {what}: {path!r}. See HOW_TO_RUN.md.")
             self.log_path = os.path.join(settings.SERVER_DIR, "data", "llama-server.log")
             os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
             log_file = open(self.log_path, "w", encoding="utf-8", errors="replace")
-            # -ngl 99: every layer on the GPU. -c 4096: room for the question, the memory block and the answer.
-            # --no-webui: only the API. 127.0.0.1: other computers cannot reach the model directly.
+            # -ngl 99: every layer on the GPU. -c 4096: room for the question, the memory block and the answer
+            # (on the RX 6600, -c 2048 wrote about 18% slower, so we keep 4096). -fa on: flash attention, which
+            # reads the prompt about 20% faster. --no-webui: only the API. 127.0.0.1: other computers cannot
+            # reach the model directly.
             self.process = subprocess.Popen(
-                [exe, "-m", base_gguf, "--lora", adapter_gguf, "-ngl", "99", "-c", "4096", "--host", "127.0.0.1",
-                 "--port", str(port), "--no-webui"],
+                [exe, "-m", base_gguf, "--lora", adapter_gguf, "-ngl", "99", "-c", "4096", "-fa", "on",
+                 "--host", "127.0.0.1", "--port", str(port), "--no-webui"],
                 stdout=log_file, stderr=subprocess.STDOUT, cwd=llama_dir)
         self._wait_ready(timeout_s)
+        if start_server:
+            # A short first answer so the GPU is ready before the first learner asks something.
+            try:
+                self._complete(chat_text("You are FretBot.", "Hi"), {"max_new_tokens": 4})
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                log.warning("llama.cpp warm-up answer failed (%s); the first answer may be slower", e)
         adapter_sha = sha256(adapter_gguf) if os.path.isfile(adapter_gguf) else None
         self.info = {"fine_tuned": True, "base_model": "Llama 3.2 3B Instruct, 4-bit GGUF (Ollama llama3.2:3b)",
                      "adapter": "adapter.gguf (final adapter 2026-11-02, Run 3, in llama.cpp format)",

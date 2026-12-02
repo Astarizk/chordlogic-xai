@@ -19,65 +19,76 @@ So the two biggest things are:
   - how long the explanation is, and
   - how often an answer gets rejected and retried.
 
-Other small costs right now:
+Other small costs:
   - The adapter is loaded with --lora, so it runs on top of the base
     model for every token.
-  - The context is -c 4096, but 2048 is enough (1024 prompt + 512 answer).
   - The first answer after starting is slower because the GPU is cold.
 
 
-STEP 1: TIME THE ANSWERS FIRST
-------------------------------
-Do this before you change anything, so you can see what helped.
-
-  1. Copy time_answers.py into:
-       C:\Users\jayta\Desktop\Programming\GitaBase\chordlogic-xai\server\
-  2. Start the back end: double-click start_llamacpp_model.cmd and wait
-     for the green status bar.
-  3. Open a second terminal and run:
+STEP 1: TIME THE ANSWERS
+------------------------
+  1. Start FretBot: run start_fretbot.cmd in the chordlogic-xai folder
+     and wait for "FretBot is running". (start_fretbot.cmd -NoBrowser
+     does the same without opening the browser.)
+  2. FretBot keeps that window busy, so open another terminal and run:
        cd "C:\Users\jayta\Desktop\Programming\GitaBase\chordlogic-xai\server"
        .venv\Scripts\python time_answers.py
-  4. Save the output as before.txt.
+  3. Press Ctrl+C in the FretBot window when you are done.
 
 The script asks 4 questions 3 times each and prints:
   - seconds per answer
   - status (ok or safe_default) and retries
-  - how fast the model writes (tokens per second)
-  - whether flash attention is on
+  - how fast the model writes and reads the prompt (tokens per second)
 
 If "retries" is often 1 or more, retries are the main problem, not speed.
-Run the script again after every change and compare.
+Answers with temperature 0.6 have a different length each time, so
+small differences (half a second) between two runs are just chance.
 
 
-STEP 2: THE SAFE CHANGES (THE PAPER DOES NOT CHANGE)
-----------------------------------------------------
-These keep the same model, prompts and generation settings.
+STEP 2: THE SAFE CHANGES (DONE 2026-12-02, THE PAPER DOES NOT CHANGE)
+---------------------------------------------------------------------
+These keep the same model, prompts and generation settings. They are in
+server\llamacpp_engine.py. The before and after runs are in
+docs\speedup\ (before.txt, after.txt and the llama.cpp logs).
 
-  A1. Warm-up call at start    -> first answer 1 to 3 s faster
-  A2. Flash attention (-fa on) -> about 5 to 15% faster
-  A3. Context -c 2048          -> a little faster, uses less VRAM
+We measured each llama.cpp setting on its own, on the RX 6600, with the
+same 303-token prompt and 128 written tokens:
 
-How to do it: open server\llamacpp_engine.py and find the
-subprocess.Popen(...) line. Replace it and the _wait_ready line with:
+  setting                     reads prompt   writes      one answer
+  -c 4096 (old)               ~200 tok/s     ~32 tok/s   5.4 s
+  -c 4096 -fa on (now)        ~206 tok/s     ~32 tok/s   5.4 s
+  -c 2048 -fa on              ~205 tok/s     ~26 tok/s   6.3 s  (slower!)
+  -c 2048 -fa off             ~165 tok/s     ~24 tok/s   7.0 s
+  -b 512 -ub 512 / -ub 1024   no change
+  -np 1 (one slot)            no change
+  --no-mmap                   much slower to load
 
-            # -ngl 99: every layer on the GPU. -c 2048: room for the 1024-token prompt and the 512-token answer.
-            # -fa on: flash attention, a faster way to read the prompt. --no-webui: only the API.
-            self.process = subprocess.Popen(
-                [exe, "-m", base_gguf, "--lora", adapter_gguf, "-ngl", "99", "-c", "2048", "-fa", "on",
-                 "--host", "127.0.0.1", "--port", str(port), "--no-webui"],
-                stdout=log_file, stderr=subprocess.STDOUT, cwd=llama_dir)
-        self._wait_ready(timeout_s)
-        # A short first answer so the GPU is ready before the first learner asks something.
-        self._complete(chat_text("You are FretBot.", "Hi"), {"max_new_tokens": 4})
+What we kept:
+  A1. Warm-up answer at start. The back end asks the model for 4 tokens
+      right after llama.cpp is ready, so the GPU is ready before the
+      first learner asks something.
+  A2. Flash attention: "-fa on". This llama.cpp build already uses
+      "auto", which turned it on, so this only makes it sure. Turning it
+      off made answers about 25% slower.
 
-Notes:
-  - If llama-server stops with "invalid argument: on", your llama.cpp is
-    older. Use just "-fa" without "on".
-  - Newer llama.cpp builds already turn flash attention on by themselves.
-    Then A2 adds nothing. time_answers.py tells you if it is on.
+What we did NOT keep:
+  A3. Context -c 2048. On this GPU it made the model write about 18%
+      slower, so the context stays at -c 4096.
+  Batch sizes (-b, -ub), one slot (-np 1) and --no-mmap gave nothing.
 
-After the change: restart the back end, run time_answers.py again, and
-save the output as after.txt.
+Result (time_answers.py, median seconds per question):
+  question                          before   after
+  Show me a G chord                 2.06     2.07
+  Beginner progression in G major   7.14     8.13 (*)
+  Explain G D Em C in G major       5.84     5.85
+  What comes after G D Em?          6.28     6.72
+  Writing speed                     31.0     31.1 tokens/s
+  (*) one answer was rejected once and retried, and answer lengths
+      change from run to run. The speed per token did not change.
+
+So llama.cpp on this PC is already near its best. The real time goes to
+writing the explanation, about 32 ms per token. Only the choices in
+Step 3 can make that much shorter.
 
 
 STEP 3: CHANGES THAT WOULD CHANGE THE PAPER (ASK FIRST)
@@ -119,8 +130,8 @@ NOT RECOMMENDED
 
 SHORT VERSION
 -------------
-  1. Run time_answers.py and save before.txt.
-  2. Make the safe changes A1 to A3 in llamacpp_engine.py.
-  3. Run time_answers.py again and save after.txt.
-  4. If it is still too slow, decide on Option 1 (shorter explanations)
+  1. Done: warm-up answer and flash attention. llama.cpp is already
+     near its best on the RX 6600 (about 31 tokens per second).
+  2. -c 2048 made it slower, so the context stays at 4096.
+  3. For a real speed-up, decide on Option 1 (shorter explanations)
      and plan the paper revision with it.
