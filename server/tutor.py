@@ -359,6 +359,15 @@ def build_around(key, required):
     return prog
 
 
+def start_on(prog, chord):
+    """"... that starts with Bm": turn the checked progression around so it starts on that chord. The chords and
+    their order in the loop stay the same, so the checks still hold. A chord that is not in it changes nothing."""
+    if not chord or chord not in prog:
+        return prog
+    i = prog.index(chord)
+    return prog[i:] + prog[:i]
+
+
 def generate_around(req, model, user_text, **rest):
     """"Give me a progression with D and E": the model tries to write one that uses the chords, under the same checks
     as any generated progression (3-8 chords, 3 different, in the key, in the dictionary). Chords that fit no one key
@@ -386,7 +395,7 @@ def generate_around(req, model, user_text, **rest):
         if model.error:
             break
     source = "model" if prog else "fallback"
-    prog = prog or build_around(key, required)
+    prog = start_on(prog or build_around(key, required), req.starts_with)
     text, report, retries, status = explain(model, key, prog, user_text)
     status = status if source == "model" else "safe_default"
     retries += max(0, len(rejected) + (source == "model") - 1)

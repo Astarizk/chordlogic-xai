@@ -147,6 +147,8 @@ _STATEMENT_RE = re.compile(r"\bI(?:'m| am| know| can play| already play| have le
 _THIS_RE = re.compile(r"\b(?:it|this|that|these|those|them)\b", re.I)
 # "I want to play ... that starts with Bm and the rest is G": the learner describes a progression to build
 _BUILD_CUE_RE = re.compile(r"\b(?:start(?:s|ing)?|begin(?:s|ning)?) (?:with|on)\b|\bthen\b|\b(?:the )?rest\b", re.I)
+_STARTS_WITH_RE = re.compile(rf"\b(?:start(?:s|ing)?|begin(?:s|ning)?) (?:with|on) (?:an? |the )?({tf.CHORD})"
+                             rf"(?![A-Za-z0-9#/])")
 _WANT_RE = re.compile(r"\bI(?: want| would like|'d like| need)\b")
 # concept questions ("What is a chord?", "What does 'relative to home' mean?"): answered by friendly.py's rule texts
 CONCEPTS = (  # (id, pattern); ids are glossary.GLOSSARY's; the most specific terms come first
@@ -197,6 +199,7 @@ class Request:
     subject: str | None = None          # "What is an A minor?" -> "Am" (the chord asked about)
     subject_key: str | None = None      # ... and "A minor" when it was named like a key
     must_include: list[str] = field(default_factory=list)  # "a progression with D and E": chords the answer must use
+    starts_with: str | None = None      # "... that starts with Bm": the chord the progression should start on
     chord_group: str | None = None      # "examples of barre chords": which list of chords to show
     topic: str | None = None            # a help message with its own reply: "start", "confused" or "unknown_term"
     term: str | None = None             # the word FretBot does not know ("What is a tritone?")
@@ -529,6 +532,10 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             and not misspelled_music_words(t):
         req.topic, req.term = "unknown_term", m.group(1).strip()
 
+    if req.intent == "progression_generation" and req.must_include:
+        start = _STARTS_WITH_RE.search(chord_text)
+        if start and start.group(1) in req.must_include:
+            req.starts_with = start.group(1)
     if req.intent == "next_chord" and not chords and has_last:
         req.uses_last = True
     if req.intent == "progression_explanation" and req.explanation_type != "numeral":

@@ -177,3 +177,26 @@ def test_a_song_in_a_key_or_chords_that_go_with_one_give_a_progression(text, key
 def test_one_chord_questions_are_unchanged(text, intent):
     req = read_request(text, None, None, None, None)
     assert req.intent == intent and req.chords == ["G"]
+
+
+def test_starts_with_names_the_first_chord():
+    req = read_request("I want to play guitar that starts with Bm", None, None, None, None)
+    assert (req.intent, req.must_include, req.starts_with) == ("progression_generation", ["Bm"], "Bm")
+    assert read_request("Give me a progression with D and E", None, None, None, None).starts_with is None
+
+
+def test_a_progression_turns_around_to_start_on_the_chord():
+    from tutor import start_on
+    assert start_on(["G", "D", "Bm", "C"], "Bm") == ["Bm", "C", "G", "D"]
+    assert start_on(["G", "D", "C"], "Bm") == ["G", "D", "C"]  # not in it: unchanged
+    assert start_on(["G", "D", "C"], None) == ["G", "D", "C"]
+
+
+@pytest.mark.parametrize("text, first", [("I want to play guitar that starts with Bm", "Bm"),
+                                         ("I want to play guitar that starts with Em", "Em")])
+def test_the_answer_starts_on_the_named_chord(client, text, first):
+    from conftest import ask
+    d = ask(client, text)
+    assert d["intent"] == "progression_generation" and d["progression"][0] == first
+    assert len(d["roman_numerals"]) == len(d["progression"])
+    assert f"Chords: {first} " in d["text"]  # the shown list starts on it too
