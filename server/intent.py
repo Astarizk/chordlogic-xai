@@ -139,6 +139,9 @@ _LOOKUP_RE = re.compile(r"\b(?:show|how (?:do|to|can|would|should) (?:i |you )?p
 _STATEMENT_RE = re.compile(r"\bI(?:'m| am| know| can play| already play| have learned| learned| like| love| prefer|"
                            r" enjoy| mostly play| can't| cannot| can not| don't| want| would like| need)\b")
 _THIS_RE = re.compile(r"\b(?:it|this|that|these|those|them)\b", re.I)
+# "I want to play ... that starts with Bm and the rest is G": the learner describes a progression to build
+_BUILD_CUE_RE = re.compile(r"\b(?:start(?:s|ing)?|begin(?:s|ning)?) (?:with|on)\b|\bthen\b|\b(?:the )?rest\b", re.I)
+_WANT_RE = re.compile(r"\bI(?: want| would like|'d like| need)\b")
 # concept questions ("What is a chord?", "What does 'relative to home' mean?"): answered by friendly.py's rule texts
 CONCEPTS = (  # (id, pattern); ids are glossary.GLOSSARY's; the most specific terms come first
     ("capo", r"\bcapos?\b"),
@@ -479,6 +482,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif (_START_RE.search(t) or is_beginner_ask(t)) and not chords and not req.key and not req.concepts \
             and not (is_beginner_ask(t) and asks_for_progression(t)):  # "I'm new, give me a progression" gets the progression
         req.intent, req.topic = "help", "start"
+    elif _WANT_RE.search(t) and chords and _BUILD_CUE_RE.search(t) and not (nxt or explain or "?" in t):
+        req.intent, req.must_include, chords = "progression_generation", list(dict.fromkeys(chords)), []
     elif _STATEMENT_RE.search(t) and not (nxt or explain or prog_words or lookup or "?" in t
                                           or _QUESTION_CLAUSE_RE.search(t) or _CONFUSED_RE.search(t)):
         req.intent = "learner_note"

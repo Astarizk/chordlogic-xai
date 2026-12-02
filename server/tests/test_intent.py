@@ -104,3 +104,25 @@ def test_infer_key():
     assert infer_key(["Am", "F", "C", "G"]) == "A minor"
     assert infer_key(["Em", "C", "G", "D"]) == "E minor"
     assert infer_key(["A", "D", "E"]) == "A major"
+
+
+@pytest.mark.parametrize("text, required", [
+    ("I want to play a guitar that starts with Bm and rest is G", ["Bm", "G"]),
+    ("I want to play Bm then G", ["Bm", "G"]),
+    ("I want to start with Em and then play C and G", ["Em", "C", "G"]),
+])
+def test_i_want_with_chords_and_an_order_builds_a_progression(text, required):
+    req = read_request(text, None, None, None, None)
+    assert req.intent == "progression_generation" and req.must_include == required
+
+
+@pytest.mark.parametrize("text", ["I know G, C and D", "I want to play a guitar", "I want to play Bm",
+                                  "I can play G then C"])
+def test_other_statements_stay_notes(text):
+    assert read_request(text, None, None, None, None).intent == "learner_note"
+
+
+def test_the_built_progression_uses_the_named_chords(client):
+    from conftest import ask
+    d = ask(client, "I want to play a guitar that starts with Bm and rest is G")
+    assert d["intent"] == "progression_generation" and {"Bm", "G"} <= set(d["progression"])
