@@ -30,6 +30,17 @@ export const QUICK_SUGGESTIONS = [
   'How do I play barre chords?',
   'What chords go well together?',
   'Show me a Bm chord',
+  // Progressions: the model writes these and the checks run on every answer
+  'Give me a beginner progression in G major',
+  'I want to play guitar that starts with Em',
+  'Give me chords for a sad song',
+  'What chords go with D?',
+  'Make a progression with C and F',
+  'Explain G D Em C in G major',
+  // Genre: the next-chord answer is the one that gives the genre to the model
+  'What comes after G C D in a country song?',
+  'What comes after Am F C in a pop song?',
+  'What comes after E A in a rock song?',
 ];
 
 // Chord names used for the Randomize button
