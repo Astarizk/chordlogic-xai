@@ -217,9 +217,11 @@ class LlamaCppModel:
         gen = dict(ic.generation_kwargs("json", interactive=True), max_new_tokens=ap.PROG_MAX_NEW_TOKENS)
         return self._complete(chat_text(self._system(None, context), user_text(question), prefix), gen, stop=["]"])
 
-    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
-        # the paper's explanation settings, with the app's token limit (512 in the paper, 300 for shorter answers)
-        gen = dict(ic.generation_kwargs("explanation", interactive=True), max_new_tokens=settings.EXPLAIN_MAX_TOKENS)
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None, max_tokens=None):
+        # the paper's explanation settings, with the app's token limit (512 in the paper, 300 for shorter answers).
+        # max_tokens: a smaller limit for a short note (the chord list answer).
+        gen = dict(ic.generation_kwargs("explanation", interactive=True),
+                   max_new_tokens=max_tokens or settings.EXPLAIN_MAX_TOKENS)
         return self._complete(chat_text(self._system(system, context), user_text(question)), gen,
                               grammar=NO_BRACE_GRAMMAR if plain_text else None, on_text=on_text,
                               trim=settings.SHORT_ANSWERS)

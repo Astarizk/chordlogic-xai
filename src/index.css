@@ -25,6 +25,8 @@
   --color-bot-bubble: #4a3528;
   --color-bot-foreground: #fff7ec;
   --color-bot-accent: #ffe3a8;
+  --color-success: #6fcf8a;
+  --color-danger: #ef7a6e;
 
   /* === FONTS ===
      Edit these to change the fonts used throughout the app */
@@ -88,6 +90,8 @@
   --color-bot-bubble: #fffdf8;
   --color-bot-foreground: #302820;
   --color-bot-accent: #765136;
+  --color-success: #2f7a44;
+  --color-danger: #b3261e;
   --scrollbar-thumb: #97836c;
   --scrollbar-thumb-hover: #765136;
   --diagram-wood: #e8d9c1;

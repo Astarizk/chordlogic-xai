@@ -126,10 +126,11 @@ class RealModel:
     def progression(self, question, prefix, context=""):
         return self._generate(question, self.prog_gen, prefix, context)
 
-    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None, max_tokens=None):
         """plain_text: the model may not write a "{" (with the teacher prompt it otherwise wraps its answer in JSON).
-        on_text (live drafts) is not used in real mode yet: the learner gets the checked answer only."""
-        gen = self.expl_gen
+        on_text (live drafts) is not used in real mode yet: the learner gets the checked answer only.
+        max_tokens: a smaller limit for a short note (the chord list answer)."""
+        gen = dict(self.expl_gen, max_new_tokens=max_tokens) if max_tokens else self.expl_gen
         if plain_text:
             if not hasattr(self, "_no_brace"):
                 vocab = len(self.tokenizer)
@@ -170,10 +171,19 @@ class MockModel:
         prog = [chords[0]] + rng.sample(chords[1:], 3)
         return " " + json.dumps(prog) + ', "explanation": "..."}'
 
-    def explanation(self, question, context="", system=None, plain_text=False, on_text=None):
+    def explanation(self, question, context="", system=None, plain_text=False, on_text=None, max_tokens=None):
+        self.last_system = system
+        if question["input"].startswith("chord list:"):  # the short note of a chord list answer
+            first = re.search(r"chords: ([^,;]+)", question["input"]).group(1)
+            if self.kind == "broken":
+                return f"These are fun chords. Start with Cmaj9 and {first}."
+            text = (f"Great question! These chords build on each other. Start with {first} and switch to it slowly. "
+                    "Play each string one at a time to check that it rings.")
+            if on_text:
+                on_text(text)
+            return text
         key = tf.KEY_RE.search(question["input"]).group(1)
         prog = tf.extract_progression_chords(question["input"])
-        self.last_system = system
         if self.kind == "broken":
             text = f"In {key}, {(prog or ['C'])[0]} is the dominant and builds tension. Cmaj9 adds color."
         else:

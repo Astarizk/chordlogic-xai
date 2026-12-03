@@ -211,11 +211,7 @@ def test_what_the_program_writes_passes_the_checker(key):
         assert tutor.shape_problems(words, prog) == [], words
 
 
-@pytest.mark.parametrize("message,group,first", [
-    ("show me examples of barre chords", "barre", "F"), ("How do I play barre chords?", "barre", "F"),
-    ("What are the easiest beginner chords?", "easy", "Em"), ("Show me all minor chords", "minor", "Am"),
-    ("which chords are easy", "easy", "Em"), ("what chords should I learn first", "easy", "Em"),
-])
+@pytest.mark.parametrize("message,group,first", [("How do I play barre chords?", "barre", "F")])
 def test_a_request_for_a_list_of_chords_shows_them_with_no_model(counted, message, group, first):
     d = ask(counted, message)
     assert d["intent"] == "chord_lookup" and d["model"] == "none" and Counting.calls == 0
@@ -223,6 +219,24 @@ def test_a_request_for_a_list_of_chords_shows_them_with_no_model(counted, messag
     assert set(d["progression"]) <= set(d["chord_shapes"]) and "Hi! I'm FretBot" not in d["text"]
     for chord in d["progression"]:
         assert f"- {chord}" in d["text"]
+
+
+# Since 2026-12-04 these come from the chord library (chord_library.py): every matching chord, easiest first. The
+# model adds one short checked note before the list (tutor.with_list_note).
+@pytest.mark.parametrize("message,flt,first", [
+    ("show me examples of barre chords", {"shape": "barre"}, "F"),
+    ("What are the easiest beginner chords?", {"level": 1}, "C"), ("Show me all minor chords", {"type": "m"}, "Dm"),
+    ("which chords are easy", {"level": 1}, "C"), ("what chords should I learn first", {"level": 1}, "C"),
+])
+def test_a_chord_list_question_shows_the_library_chords_with_a_model_note(counted, message, flt, first):
+    d = ask(counted, message)
+    assert d["intent"] == "chord_lookup" and d["model"] == "mock" and Counting.calls == 1
+    report = d["validation_report"]
+    assert report["chord_group"] == "list" and {k: report["chord_filter"][k] for k in flt} == flt
+    assert d["displayChord"] == first
+    assert set(d["progression"]) <= set(d["chord_shapes"]) and "Hi! I'm FretBot" not in d["text"]
+    for chord in d["progression"]:
+        assert chord in d["text"]
 
 
 def test_every_listed_group_matches_the_dictionary():

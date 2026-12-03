@@ -90,6 +90,15 @@ export function useModelStatus() {
 export function sourceLabel(source) {
   if (!source) return null;
   if (source.model === 'mock') return { text: 'Mock — not the fine-tuned model', kind: 'mock' };
+  if (source.chordList) {
+    if (source.model === 'real' || source.model === 'llamacpp') {
+      if (source.status === 'safe_default') {
+        return { text: "List from chord library — the model's note failed the checks, so it is left out", kind: 'other' };
+      }
+      return { text: 'Fine-tuned model · list from chord library · checked by guardrail', kind: 'fine_tuned' };
+    }
+    if (source.modelOffline) return { text: 'Chord library only — the model is offline', kind: 'checking' };
+  }
   if (source.model === 'real' || source.model === 'llamacpp') {
     if (source.status === 'safe_default') {
       return { text: 'Safe Default — the model\'s answer failed the checks; the rule engine wrote part of it', kind: 'other' };

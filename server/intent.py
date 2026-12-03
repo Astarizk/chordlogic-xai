@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 
 import settings  # noqa: F401  (puts model_code/ on the import path first)
 
+import chord_list_words as clw
 import guitar_chords as gc
 import theory_facts as tf
 
@@ -110,6 +111,15 @@ _ONE_OF_GROUP_RES = [(name, re.compile(rf"\b(?:an?|one)\s+(?:{rx})(?:\s+chord\b|
                      for name, rx in _GROUP_WORDS if name in ("barre", "seventh", "easy")]
 _LIST_ASK_RE = re.compile(r"\b(?:examples?|list|all|some|show|display|give me|how do i play|easiest|simplest)\b", re.I)
 _EASY_ASK_RE = re.compile(r"\b(?:which|what) chords?\b.*\b(?:easy|easiest|first|start|beginners?)\b", re.I)
+# ---- chord list questions ("Show me all the chords", "what are the hard chords?"). The words are in chord_list_words.py.
+_LIST_TYPO_TARGETS = ("chord", "chords")
+_LIST_TYPO_SKIP = frozenset(("chorus",))  # a real word one letter away from "chords"
+# "What are 7th chords?", "What is a chord?": what they ARE, left to the concept answer
+_WHAT_IS_RE = re.compile(r"^(?:what\s+is|what\s+are|whats|what\s+s)\s+(.*)$")
+# "a barre chord", "one minor chord": one chord of a type, left to the examples answer (CHORD_GROUPS in tutor.py)
+_ONE_CHORD_RE = re.compile(r"\b(?:a|an|one)\s+(?:\w+\s+){0,2}chord\b(?!\s+list)")
+# A key in a list question counts only with these words ("all chords in G"). "Give me chords in G" is a progression.
+_KEY_LIST_WORDS = ("all", "every", "list", "which", "what")
 _FILLER_WORDS = frozenset(
     "a about again am an and are at be can could do does explain fretbot for good hello help hey hi hola how i im in is it "
     "kumusta me more morning afternoon evening much my next of on please po simple simpler simply so tell thank thanks "
@@ -203,7 +213,8 @@ class Request:
     subject_key: str | None = None      # ... and "A minor" when it was named like a key
     must_include: list[str] = field(default_factory=list)  # "a progression with D and E": chords the answer must use
     starts_with: str | None = None      # "... that starts with Bm": the chord the progression should start on
-    chord_group: str | None = None      # "examples of barre chords": which list of chords to show
+    chord_group: str | None = None      # "examples of barre chords": which list of chords to show ("list" = chord library)
+    chord_filter: dict | None = None    # the chord list filters (find_chord_list): level, type, shape and key
     topic: str | None = None            # a help message with its own reply: "start", "confused" or "unknown_term"
     term: str | None = None             # the word FretBot does not know ("What is a tritone?")
     follow_up: bool = False             # "What does it do?": the concept of the previous answer
@@ -392,6 +403,87 @@ def find_chord_group(text):
     return None
 
 
+def _list_words(text):
+    """The message in lowercase words, with typos of "chord"/"chords" ("chrods", "cords") and of the longer filter
+    words ("beginer", "dificult") fixed."""
+    words = re.sub(r"[^a-z0-9#/ -]+", " ", text.lower()).replace("-", " ").split()
+    known = {w for group in (clw.CHORD_WORDS, clw.LIST_WORDS) for w in group}
+    for group in (*clw.LEVEL_WORDS.values(), *clw.TYPE_WORDS.values(), *clw.SHAPE_WORDS.values()):
+        known.update(w for phrase in group for w in phrase.split())
+    long_targets = [w for w in known if len(w) >= 6 and w.isalpha()]
+    swap_targets = [w for w in known if len(w) >= 4 and w.isalpha()]
+    fixed = []
+    for word in words:
+        if word not in known and word not in REAL_WORDS and word not in _LIST_TYPO_SKIP and len(word) >= 4:
+            if any(one_letter_off(word, t) or _two_letters_swapped(word, t) for t in _LIST_TYPO_TARGETS):
+                word = "chords"
+            else:
+                word = next((t for t in long_targets if len(word) >= 6 and one_letter_off(word, t)),
+                            next((t for t in swap_targets if _two_letters_swapped(word, t)), word))
+        fixed.append(word)
+    return " " + " ".join(fixed) + " "
+
+
+def _two_letters_swapped(word, target):
+    """True for "lsit" and "list": the same letters with two next to each other swapped."""
+    if len(word) != len(target) or word == target:
+        return False
+    diff = [i for i, (a, b) in enumerate(zip(word, target)) if a != b]
+    return (len(diff) == 2 and diff[1] == diff[0] + 1 and word[diff[0]] == target[diff[1]]
+            and word[diff[1]] == target[diff[0]])
+
+
+def _has(words, phrase):
+    return f" {phrase} " in words
+
+
+def _first_match(words, table):
+    """The key of the first entry in table whose words appear, longest phrases first ("minor 7th" before "minor")."""
+    phrases = sorted(((p, k) for k, group in table.items() for p in group), key=lambda pk: -len(pk[0]))
+    return next((k for p, k in phrases if _has(words, p)), None)
+
+
+def find_chord_list(text, key=None):
+    """A request to see a list of chords, read with the words in chord_list_words.py, or None.
+
+    Returns the filters: {"level": 1/2/3 or None, "type": "", "m", "7", "m7", "maj7", "slash" or None,
+    "shape": "open"/"barre" or None, "key": the key named or None}. No filter = all 60 chords.
+    Examples: "Show me all the chords" -> no filter; "what are the hard chords?" -> level 3; "difficult chords"
+    -> level 3; "all 7th chords" -> type 7; "list all chords in G" -> key G major.
+    Not a list: progressions, songs, "what goes with Am", "explain ...", "how do I play F", "a barre chord" and
+    "what are 7th chords?" (that asks what they are)."""
+    words = _list_words(text)
+    if not any(_has(words, w) for w in clw.CHORD_WORDS) and not _has(words, "chord list"):
+        return None
+    if any(_has(words, w) for w in clw.NOT_A_LIST):
+        return None
+    if _has(words, "how") and not _has(words, "how many"):
+        return None
+    if _ONE_CHORD_RE.search(words):
+        return None
+    level = _first_match(words, clw.LEVEL_WORDS)
+    kind = _first_match(words, clw.TYPE_WORDS)
+    shape = _first_match(words, clw.SHAPE_WORDS)
+    what_is = _WHAT_IS_RE.match(words.strip())
+    if what_is and level is None:
+        rest = set(what_is.group(1).split()) - {"a", "an", *clw.CHORD_WORDS}
+        type_words = {w for group in (*clw.TYPE_WORDS.values(), *clw.SHAPE_WORDS.values()) for p in group
+                      for w in p.split()}
+        if rest <= type_words:  # "what are minor chords?" asks what they are; "what are THE minor chords?" is a list
+            return None
+    allowed = set(clw.OTHER_OK_WORDS) | set(clw.LIST_WORDS) | set(clw.CHORD_WORDS) | {
+        w for group in (*clw.LEVEL_WORDS.values(), *clw.TYPE_WORDS.values(), *clw.SHAPE_WORDS.values())
+        for p in group for w in p.split()}
+    if set(words.split()) - allowed:
+        return None  # another word ("what is the HOME chord") means it asks something else
+    has_list_word = any(_has(words, w) for w in clw.LIST_WORDS)
+    if not (has_list_word or level or kind is not None or shape):
+        return None
+    if key and not any(_has(words, w) for w in _KEY_LIST_WORDS):
+        return None  # "give me chords in G" asks for a progression
+    return {"level": level, "type": kind, "shape": shape, "key": key}
+
+
 def is_pure_greeting(text):
     """A greeting or a request for help and nothing else ("Hi there!", not "Hi, who won the game?")."""
     return bool(_HELP_RE.match(text)) and not _content_words(text)
@@ -448,7 +540,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.key, req.key_source = found_key, "text"
     next_key, maybe_chord = read_key_follow_up(t)
     # "how about d" has no capital to show it is a chord, so it counts only when there is an answer to follow
-    if not (task_type or key or is_pure_greeting(t) or (next_key and last)
+    # The key words are taken out first, so "the hard chords in C major" does not read "major" as a chord type.
+    chord_list = find_chord_list(chord_text, found_key)  # "lsit of cords" is about guitar too
+    if not (task_type or key or is_pure_greeting(t) or (next_key and last) or chord_list is not None
             or on_topic(t, chord_text, keys, chords, req.unsupported)):
         req.intent = "out_of_scope"
         return req
@@ -489,6 +583,11 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif last_concept and not chords and not req.concepts and not req.subject and not _content_words(chord_text) \
             and (explain or _THIS_RE.search(t) or _MORE_RE.search(t) or _CONFUSED_RE.search(t)):
         req.intent, req.concepts, req.follow_up = "concept", list(last_concept), True
+    elif not chords and chord_list is not None:
+        # a list of chords from the chord library: all 60, or only the ones the filters ask for
+        req.intent, req.chord_group, req.chord_filter = "chord_lookup", "list", chord_list
+        if not chord_list["key"]:
+            req.key, req.key_source = None, "none"
     elif not chords and not req.key and not nxt and find_chord_group(t):
         req.intent, req.chord_group = "chord_lookup", find_chord_group(t)
     elif (_START_RE.search(t) or is_beginner_ask(t)) and not chords and not req.key and not req.concepts \

@@ -1,0 +1,1592 @@
+{
+ "C": {
+  "name": "C Major",
+  "fingers": [
+   -1,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 1
+ },
+ "C#": {
+  "name": "C# Major",
+  "fingers": [
+   -1,
+   4,
+   6,
+   6,
+   6,
+   4
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "D": {
+  "name": "D Major",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   2,
+   3,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   1,
+   3,
+   2
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 1
+ },
+ "D#": {
+  "name": "D# Major",
+  "fingers": [
+   -1,
+   6,
+   8,
+   8,
+   8,
+   6
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 6,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "E": {
+  "name": "E Major",
+  "fingers": [
+   0,
+   2,
+   2,
+   1,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   3,
+   1,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 1
+ },
+ "F": {
+  "name": "F Major",
+  "fingers": [
+   -1,
+   -1,
+   3,
+   2,
+   1,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   3,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 4,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 2
+ },
+ "F#": {
+  "name": "F# Major",
+  "fingers": [
+   2,
+   4,
+   4,
+   3,
+   2,
+   2
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "G": {
+  "name": "G Major",
+  "fingers": [
+   3,
+   2,
+   0,
+   0,
+   0,
+   3
+  ],
+  "fingerNumbers": [
+   2,
+   1,
+   0,
+   0,
+   0,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 1
+ },
+ "G#": {
+  "name": "G# Major",
+  "fingers": [
+   4,
+   6,
+   6,
+   5,
+   4,
+   4
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "A": {
+  "name": "A Major",
+  "fingers": [
+   -1,
+   0,
+   2,
+   2,
+   2,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   1,
+   2,
+   3,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "major",
+  "level": 1
+ },
+ "A#": {
+  "name": "A# Major",
+  "fingers": [
+   -1,
+   1,
+   3,
+   3,
+   3,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "B": {
+  "name": "B Major",
+  "fingers": [
+   -1,
+   2,
+   4,
+   4,
+   4,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "major",
+  "level": 3
+ },
+ "Cm": {
+  "name": "C Minor",
+  "fingers": [
+   -1,
+   3,
+   5,
+   5,
+   4,
+   3
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   4,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 3,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "C#m": {
+  "name": "C# Minor",
+  "fingers": [
+   -1,
+   4,
+   6,
+   6,
+   5,
+   4
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   4,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "Dm": {
+  "name": "D Minor",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   2,
+   3,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   2,
+   3,
+   1
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "minor",
+  "level": 1
+ },
+ "D#m": {
+  "name": "D# Minor",
+  "fingers": [
+   -1,
+   6,
+   8,
+   8,
+   7,
+   6
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   4,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 6,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "Em": {
+  "name": "E Minor",
+  "fingers": [
+   0,
+   2,
+   2,
+   0,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   3,
+   0,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "minor",
+  "level": 1
+ },
+ "Fm": {
+  "name": "F Minor",
+  "fingers": [
+   1,
+   3,
+   3,
+   1,
+   1,
+   1
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "F#m": {
+  "name": "F# Minor",
+  "fingers": [
+   2,
+   4,
+   4,
+   2,
+   2,
+   2
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "Gm": {
+  "name": "G Minor",
+  "fingers": [
+   3,
+   5,
+   5,
+   3,
+   3,
+   3
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 3,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "G#m": {
+  "name": "G# Minor",
+  "fingers": [
+   4,
+   6,
+   6,
+   4,
+   4,
+   4
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   4,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "Am": {
+  "name": "A Minor",
+  "fingers": [
+   -1,
+   0,
+   2,
+   2,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   2,
+   3,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "minor",
+  "level": 1
+ },
+ "A#m": {
+  "name": "A# Minor",
+  "fingers": [
+   -1,
+   1,
+   3,
+   3,
+   2,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   4,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "Bm": {
+  "name": "B Minor",
+  "fingers": [
+   -1,
+   2,
+   4,
+   4,
+   3,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   4,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "minor",
+  "level": 3
+ },
+ "C7": {
+  "name": "C Dominant 7th",
+  "fingers": [
+   -1,
+   3,
+   2,
+   3,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   2,
+   4,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "C#7": {
+  "name": "C# Dominant 7th",
+  "fingers": [
+   -1,
+   4,
+   6,
+   4,
+   6,
+   4
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   1,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "D7": {
+  "name": "D Dominant 7th",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   2,
+   1,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   2,
+   1,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "D#7": {
+  "name": "D# Dominant 7th",
+  "fingers": [
+   -1,
+   6,
+   8,
+   6,
+   8,
+   6
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   1,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 6,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "E7": {
+  "name": "E Dominant 7th",
+  "fingers": [
+   0,
+   2,
+   0,
+   1,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   0,
+   1,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "F7": {
+  "name": "F Dominant 7th",
+  "fingers": [
+   1,
+   3,
+   1,
+   2,
+   1,
+   1
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   1,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "F#7": {
+  "name": "F# Dominant 7th",
+  "fingers": [
+   2,
+   4,
+   2,
+   3,
+   2,
+   2
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   1,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "G7": {
+  "name": "G Dominant 7th",
+  "fingers": [
+   3,
+   2,
+   0,
+   0,
+   0,
+   1
+  ],
+  "fingerNumbers": [
+   3,
+   2,
+   0,
+   0,
+   0,
+   1
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "G#7": {
+  "name": "G# Dominant 7th",
+  "fingers": [
+   4,
+   6,
+   4,
+   5,
+   4,
+   4
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   1,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "A7": {
+  "name": "A Dominant 7th",
+  "fingers": [
+   -1,
+   0,
+   2,
+   0,
+   2,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   2,
+   0,
+   3,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "A#7": {
+  "name": "A# Dominant 7th",
+  "fingers": [
+   -1,
+   1,
+   3,
+   1,
+   3,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   1,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "7th",
+  "level": 3
+ },
+ "B7": {
+  "name": "B Dominant 7th",
+  "fingers": [
+   -1,
+   2,
+   1,
+   2,
+   0,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   1,
+   3,
+   0,
+   4
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "7th",
+  "level": 2
+ },
+ "Am7": {
+  "name": "A Minor 7th",
+  "fingers": [
+   -1,
+   0,
+   2,
+   0,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   2,
+   0,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "min7",
+  "level": 2
+ },
+ "Dm7": {
+  "name": "D Minor 7th",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   2,
+   1,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 4,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "beginner",
+  "category": "min7",
+  "level": 2
+ },
+ "Em7": {
+  "name": "E Minor 7th",
+  "fingers": [
+   0,
+   2,
+   0,
+   0,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   0,
+   0,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "min7",
+  "level": 2
+ },
+ "Bm7": {
+  "name": "B Minor 7th",
+  "fingers": [
+   -1,
+   2,
+   0,
+   2,
+   0,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   0,
+   2,
+   0,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "min7",
+  "level": 2
+ },
+ "Gm7": {
+  "name": "G Minor 7th",
+  "fingers": [
+   3,
+   5,
+   3,
+   3,
+   3,
+   3
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   1,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 3,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "min7",
+  "level": 3
+ },
+ "Cm7": {
+  "name": "C Minor 7th",
+  "fingers": [
+   -1,
+   3,
+   5,
+   3,
+   4,
+   3
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   1,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 3,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "min7",
+  "level": 3
+ },
+ "F#m7": {
+  "name": "F# Minor 7th",
+  "fingers": [
+   2,
+   4,
+   2,
+   2,
+   2,
+   2
+  ],
+  "fingerNumbers": [
+   1,
+   3,
+   1,
+   1,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 2,
+    "fromString": 0,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "min7",
+  "level": 3
+ },
+ "C#m7": {
+  "name": "C# Minor 7th",
+  "fingers": [
+   -1,
+   4,
+   6,
+   4,
+   5,
+   4
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   1,
+   2,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 4,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "min7",
+  "level": 3
+ },
+ "Cmaj7": {
+  "name": "C Major 7th",
+  "fingers": [
+   -1,
+   3,
+   2,
+   0,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   2,
+   0,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Dmaj7": {
+  "name": "D Major 7th",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   2,
+   2,
+   2
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   1,
+   2,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Fmaj7": {
+  "name": "F Major 7th",
+  "fingers": [
+   -1,
+   -1,
+   3,
+   2,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   3,
+   2,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Gmaj7": {
+  "name": "G Major 7th",
+  "fingers": [
+   3,
+   2,
+   0,
+   0,
+   0,
+   2
+  ],
+  "fingerNumbers": [
+   3,
+   2,
+   0,
+   0,
+   0,
+   1
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Amaj7": {
+  "name": "A Major 7th",
+  "fingers": [
+   -1,
+   0,
+   2,
+   1,
+   2,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   2,
+   1,
+   3,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Emaj7": {
+  "name": "E Major 7th",
+  "fingers": [
+   0,
+   2,
+   1,
+   1,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   1,
+   2,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "maj7",
+  "level": 2
+ },
+ "Bbmaj7": {
+  "name": "Bb Major 7th",
+  "fingers": [
+   -1,
+   1,
+   3,
+   2,
+   3,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   2,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "maj7",
+  "level": 3
+ },
+ "Ebmaj7": {
+  "name": "Eb Major 7th",
+  "fingers": [
+   -1,
+   6,
+   8,
+   7,
+   8,
+   6
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   3,
+   2,
+   4,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 6,
+    "fromString": 1,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "maj7",
+  "level": 3
+ },
+ "C/E": {
+  "name": "C Major over E",
+  "fingers": [
+   0,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "C/G": {
+  "name": "C Major over G",
+  "fingers": [
+   3,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   4,
+   3,
+   2,
+   0,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "D/F#": {
+  "name": "D Major over F#",
+  "fingers": [
+   2,
+   0,
+   0,
+   2,
+   3,
+   2
+  ],
+  "fingerNumbers": [
+   1,
+   0,
+   0,
+   2,
+   4,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "G/B": {
+  "name": "G Major over B",
+  "fingers": [
+   -1,
+   2,
+   0,
+   0,
+   0,
+   3
+  ],
+  "fingerNumbers": [
+   0,
+   1,
+   0,
+   0,
+   0,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "G/D": {
+  "name": "G Major over D",
+  "fingers": [
+   -1,
+   -1,
+   0,
+   0,
+   0,
+   3
+  ],
+  "fingerNumbers": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   3
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "F/C": {
+  "name": "F Major over C",
+  "fingers": [
+   -1,
+   3,
+   3,
+   2,
+   1,
+   1
+  ],
+  "fingerNumbers": [
+   0,
+   3,
+   4,
+   2,
+   1,
+   1
+  ],
+  "barres": [
+   {
+    "fret": 1,
+    "fromString": 4,
+    "toString": 5,
+    "finger": 1
+   }
+  ],
+  "difficulty": "intermediate",
+  "category": "slash",
+  "level": 3
+ },
+ "Am/C": {
+  "name": "A Minor over C",
+  "fingers": [
+   -1,
+   3,
+   2,
+   2,
+   1,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   4,
+   2,
+   3,
+   1,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ },
+ "Em/B": {
+  "name": "E Minor over B",
+  "fingers": [
+   -1,
+   2,
+   2,
+   0,
+   0,
+   0
+  ],
+  "fingerNumbers": [
+   0,
+   2,
+   3,
+   0,
+   0,
+   0
+  ],
+  "barres": [],
+  "difficulty": "beginner",
+  "category": "slash",
+  "level": 2
+ }
+}

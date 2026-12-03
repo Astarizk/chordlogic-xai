@@ -11,6 +11,7 @@
 // ================================================================
 
 import LevelBadge from './LevelBadge';
+import PlayChordButton from './PlayChordButton';
 import { levelOf } from '../data/chordLevels';
 
 const BOX_W = 16;  // px between strings
@@ -33,7 +34,7 @@ const COLORS = {
   fretNum:  'var(--diagram-fret-number)',
 };
 
-export default function ChordDiagram({ chordKey, chord, onClick }) {
+export default function ChordDiagram({ chordKey, chord, onClick, leftHanded = false }) {
   if (!chord) return null;
 
   const { fingers, fingerNumbers = [], barres = [] } = chord;
@@ -47,8 +48,8 @@ export default function ChordDiagram({ chordKey, chord, onClick }) {
   const totalW = PAD_L + BOX_W * 5 + PAD_L;
   const totalH = PAD_T + BOX_H * SHOW_FRETS + 18;
 
-  // String x positions: finger[0] (low E) → left, finger[5] (high e) → right
-  const sx = Array.from({ length: 6 }, (_, i) => PAD_L + i * BOX_W);
+  // String x positions: low E on the left for right-handed players, on the right for left-handed.
+  const sx = Array.from({ length: 6 }, (_, i) => PAD_L + (leftHanded ? 5 - i : i) * BOX_W);
 
   return (
     <div
@@ -84,8 +85,8 @@ export default function ChordDiagram({ chordKey, chord, onClick }) {
         {/* Starting fret number (when diagram doesn't start at fret 1) */}
         {!showNut && (
           <text
-            x={PAD_L - 4} y={PAD_T + BOX_H * 0.7}
-            textAnchor="end"
+            x={leftHanded ? PAD_L + BOX_W * 5 + 4 : PAD_L - 4} y={PAD_T + BOX_H * 0.7}
+            textAnchor={leftHanded ? 'start' : 'end'}
             fill={COLORS.fretNum}
             fontSize={8}
             fontFamily="'JetBrains Mono', monospace"
@@ -167,6 +168,7 @@ export default function ChordDiagram({ chordKey, chord, onClick }) {
         })}
       </svg>
 
+      <PlayChordButton chordKey={chordKey} chord={chord} compact />
     </div>
   );
 }

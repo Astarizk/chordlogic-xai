@@ -7,6 +7,7 @@
 // The back end: src/utils/chatLogic.js and src/utils/api.js.
 // The status bar under the header shows whether the fine-tuned model
 // is answering (src/utils/modelStatus.js).
+// Chord sounds play in the browser (src/utils/chordAudio.js).
 // ================================================================
 
 import { useLayoutEffect, useState } from 'react';
@@ -14,6 +15,8 @@ import Fretboard from './components/Fretboard';
 import ChordDiagram from './components/ChordDiagram';
 import ChatPanel from './components/ChatPanel';
 import LevelBadge from './components/LevelBadge';
+import ChordPlayer from './components/ChordPlayer';
+import ChordLibrary from './components/ChordLibrary';
 import { levelOf } from './data/chordLevels';
 import ModelStatusBar, { StatusDot } from './components/ModelStatusBar';
 import { CHORD_LIBRARY } from './data/chords';
@@ -21,11 +24,27 @@ import { FRETBOT_MESSAGES } from './data/suggestions';
 import { generateResponse, getRelatedChords } from './utils/chatLogic';
 import { useModelStatus } from './utils/modelStatus';
 
+// Scrolls the fretboard panel that is on screen back to the top,
+// so a chord picked from the library is easy to see.
+const scrollToVisibleFretboard = () => {
+  requestAnimationFrame(() => {
+    const visiblePanel = [...document.querySelectorAll('[data-fretboard-panel]')].find(
+      (element) => element.getClientRects().length > 0
+    );
+    if (!visiblePanel) return;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = prefersReducedMotion ? 'auto' : 'smooth';
+    visiblePanel.scrollTo({ top: 0, behavior });
+    visiblePanel.scrollIntoView({ behavior, block: 'start' });
+  });
+};
+
 export default function App() {
   const status = useModelStatus();
   // Mobile tab: 'fretboard' | 'chat'
   const [mobileTab, setMobileTab] = useState('fretboard');
   const [theme, setTheme] = useState('dark');
+  const [leftHanded, setLeftHanded] = useState(false);
 
   const [currentChord, setCurrentChord] = useState(null);
   const [relatedChords, setRelatedChords] = useState([]);
@@ -82,24 +101,51 @@ export default function App() {
     setCurrentChord({ key, ...CHORD_LIBRARY[key] });
     // Diagram clicks stay local even when generateResponse uses an async API.
     setRelatedChords(getRelatedChords(key, CHORD_LIBRARY));
+    scrollToVisibleFretboard();
   };
 
   // ── Fretboard panel content ──────────────────────────────────
   // A plain element, not a component made inside App: a new component on every redraw would
   // rebuild the panel each time (losing its scroll position).
   const fretboardPanel = (
-    <div className="min-w-0 flex flex-col gap-5 p-4 sm:p-6 overflow-y-auto flex-1">
+    <div data-fretboard-panel className="min-w-0 flex flex-col gap-5 p-4 sm:p-6 overflow-y-auto flex-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-center gap-2 text-sm text-foreground font-semibold">
           {currentChord ? currentChord.name : 'Your interactive guitar view'}
           {currentChord && <LevelBadge level={levelOf(currentChord.key, currentChord)} />}
         </p>
-        <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
-          {currentChord ? 'Selection displayed' : 'Ready when you are'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Fretboard orientation" className="inline-flex rounded-full border border-border bg-secondary p-0.5">
+            {[
+              { value: false, label: 'Right-handed' },
+              { value: true, label: 'Left-handed' },
+            ].map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                onClick={() => setLeftHanded(option.value)}
+                aria-pressed={leftHanded === option.value}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  leftHanded === option.value
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground">
+            {currentChord ? 'Selection displayed' : 'Ready when you are'}
+          </span>
+        </div>
       </div>
 
-      <Fretboard chord={currentChord} />
+      {currentChord && <ChordPlayer chordKey={currentChord.key} chord={currentChord} />}
+
+      <div data-fretboard-view>
+        <Fretboard chord={currentChord} leftHanded={leftHanded} />
+      </div>
 
       {!currentChord && (
         <div className="rounded-2xl border border-border bg-card p-5">
@@ -131,12 +177,15 @@ export default function App() {
                   chordKey={key}
                   chord={CHORD_LIBRARY[key]}
                   onClick={() => selectChord(key)}
+                  leftHanded={leftHanded}
                 />
               ) : null
             )}
           </div>
         </div>
       )}
+
+      <ChordLibrary library={CHORD_LIBRARY} currentKey={currentChord?.key} onSelect={selectChord} leftHanded={leftHanded} />
     </div>
   );
 
@@ -286,6 +335,20 @@ export default function App() {
           {chatPanel}
         </div>
       </main>
+
+      <footer className="shrink-0 border-t border-border bg-card px-4 sm:px-6 py-3">
+        <p className="mx-auto max-w-7xl lg:max-w-none text-center font-chat text-xs leading-relaxed text-muted-foreground">
+          {'Guitar samples: Fluid R3 GM soundfont by Frank Wen, via '}
+          <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-accent">
+            gleitz/midi-js-soundfonts
+          </a>
+          {', licensed '}
+          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-accent">
+            CC BY 3.0
+          </a>
+          {'. Samples are played unmodified.'}
+        </p>
+      </footer>
     </div>
   );
 }

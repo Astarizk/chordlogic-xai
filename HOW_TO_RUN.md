@@ -173,6 +173,66 @@ that the first audience question is not the first answer.
 the rule engine's explanation; the status bar is amber "Mock mode". Nothing to set up: the first run installs
 everything.
 
+## Chord sounds and left-handed view
+
+These run in the browser only. FretBot's answers still come from the back end (the fine-tuned Llama 3.2 3B + LoRA),
+so start it the same way as above.
+
+- **Play a chord:** pick a chord (from FretBot, the related chords or the chord library). Use Strum down, Strum up,
+  Chuck or Arp above the fretboard, or the small Play button on each chord diagram.
+- **Play one note:** tap any string at any fret on the fretboard.
+- **Left-handed:** the Right-handed / Left-handed switch above the fretboard mirrors the fretboard and the chord
+  diagrams.
+- **Chord library:** the 60 chords of the paper's chord level tables (Level 1: 8, Level 2: 24, Level 3: 28), from
+  `server\chord_library.py`. FretBot's answer to "Show me all the chords" lists the same 60. After changing a chord
+  there, run `server\.venv\Scripts\python server\export_chord_library.py` to update `src\data\chordLibrary.json`.
+- **Sound files:** `public\samples\acoustic_guitar_steel\` (Fluid R3 GM soundfont, CC BY 3.0, credited in the page
+  footer). If they cannot load, a simple built-in guitar synth plays instead. Details: `docs\AUDIO.md`.
+
+## Chord list questions ("Show me all the chords")
+
+FretBot answers a question that asks for a list of chords in two parts:
+
+1. The list itself always comes from the chord library (`server/chord_library.py`), so no chord is missing or made up.
+2. Before the list, the fine-tuned Llama 3.2 3B + LoRA writes a short note (2 to 4 sentences, at most 120 tokens):
+   why these chords are at this level, which ones to learn first, and a practice tip. The guardrail checks every
+   sentence: only chords from the list, the right open or barre shape, the right level, no song, mood or capo talk,
+   and for a key the paper's checker and Music21. A bad sentence is dropped. If too little is left, the model gets
+   one more try. After that the list is shown alone.
+
+The chat label says where the reply came from:
+
+| Label | Meaning |
+|---|---|
+| Fine-tuned model · list from chord library · checked by guardrail | the model's checked note, then the library list |
+| List from chord library — the model's note failed the checks, so it is left out | the list alone |
+| Chord library only — the model is offline | llama-server is not running; the list alone |
+
+| The learner asks | FretBot lists |
+|---|---|
+| "Show me all the chords", "show me the list of chords", "what chords do you know?", "chord list pls" | all 60 chords, by level |
+| "what are the hard chords?", "difficult chords", "which chords are advanced" | Level 3 (28 barre chords) |
+| "easy chords", "beginner chords", "what should I learn first" | Level 1 (8 chords) |
+| "medium chords", "intermediate chords", "level 2 chords" | Level 2 (24 chords) |
+| "show me minor chords", "all 7th chords", "maj7 chords", "slash chords" | that type |
+| "barre chords", "open chords" | that shape (barre chords start with the easy F) |
+| "list all chords in G", "what chords are in Em?" | the chords of that key, with numerals |
+
+Small typos are fixed first ("chrods", "cords", "lsit", "dificult"). FretBot reads English only.
+
+These still go to the model or to their usual answer: progressions ("give me chords in G", "what goes with Am",
+"chords for a sad song"), "what are 7th chords?" (what they are), "how do I play F", "a barre chord" (one example)
+and "which of these chords ...".
+
+**To add a word,** edit `server\chord_list_words.py`. It has one list for each kind of word: the chord word, list
+words, level words, type words, shape words, other small words a list question may contain (`OTHER_OK_WORDS`), and
+words that mean the question is about something else (`NOT_A_LIST`). Then run the tests:
+`server\.venv\Scripts\python -m pytest server\tests\test_chord_list_words.py`. Add the new wording to the test list
+in that file too.
+
+Note: "intermediate" means Level 2 here (Beginner-plus). Only "early intermediate" or "hard" words mean Level 3, the
+level named Early-intermediate.
+
 ## If something goes wrong
 
 | Problem | Fix |
