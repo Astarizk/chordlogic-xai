@@ -121,3 +121,13 @@ def test_a_next_chord_is_greedy_and_short(llama_client):
 def test_a_lookup_needs_no_model(llama_client):
     d = ask(llama_client, "Show me Bm")
     assert d["model"] == "none" and FakeLlama.requests == [] and d["chord_shapes"]["Bm"]["level"] == 3
+
+
+@pytest.mark.parametrize("listing,expected", [
+    ("Available devices:\n  Vulkan0: AMD Radeon RX 6600 (8176 MiB, 7378 MiB free)", ("Vulkan", "AMD Radeon RX 6600")),
+    ("Available devices:\n  CUDA0: NVIDIA GeForce RTX 3050 Laptop GPU (4095 MiB, 3300 MiB free)",
+     ("CUDA", "NVIDIA GeForce RTX 3050 Laptop GPU")),
+    ("no devices", None),
+])
+def test_the_gpu_name_is_read_from_the_vulkan_and_the_cuda_build(listing, expected):
+    assert le.device_line(listing) == expected

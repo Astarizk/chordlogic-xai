@@ -12,7 +12,9 @@ param(
     [ValidateSet("auto", "llamacpp", "real", "mock")]
     [string]$Mode = "auto",
     # Do not open the browser (used when testing the script).
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    # Act as if this were the graphics card (used when testing the script's mode choice).
+    [string]$TestGpuName = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,13 +70,74 @@ function Find-BasePython {
     Stop-Setup "Python 3.12 or newer was not found. Install it from python.org, then run this again."
 }
 
-# With no -Mode, look at the graphics card: an NVIDIA GPU means real mode, anything else means llama.cpp.
+# The model folders can be inside the clone folder (the folder of this script, whatever its name) or next to it.
+# Find-ModelDir returns the first of the two places that has the given file; if neither has it, the place next to
+# the clone, so the error message names a place. A set environment variable always wins.
+function Find-ModelDir($subPath, $mustHave) {
+    $places = @((Join-Path $root $subPath), (Join-Path (Split-Path $root -Parent) $subPath))
+    foreach ($place in $places) {
+        if (Test-Path (Join-Path $place $mustHave)) { return $place }
+    }
+    return $places[1]
+}
+
+# The ChordLogic-Local folder (llama.cpp and the adapter in llama.cpp format). CHORDLOGIC_LOCAL wins if it is set.
+function Find-LocalDir {
+    if ($env:CHORDLOGIC_LOCAL) { return $env:CHORDLOGIC_LOCAL }
+    return Find-ModelDir "ChordLogic-Local" "llama.cpp\llama-server.exe"
+}
+
+# The Run 3 adapter folder for real mode (PyTorch). CHORDLOGIC_ADAPTER_DIR wins if it is set.
+function Find-AdapterDir {
+    if ($env:CHORDLOGIC_ADAPTER_DIR) { return $env:CHORDLOGIC_ADAPTER_DIR }
+    return Find-ModelDir "ChordLogic DataPrePro & Model\MODEL\Results\retrain_2026-11-02\chordlogic_final_lora_best" "adapter_model.safetensors"
+}
+
+# What llama.cpp mode needs and is missing (an empty list means it is ready).
+function Get-LlamaCppMissing {
+    $localDir = Find-LocalDir
+    $missing = @()
+    $exe = Join-Path $localDir "llama.cpp\llama-server.exe"
+    if ($env:CHORDLOGIC_LLAMA_DIR) { $exe = Join-Path $env:CHORDLOGIC_LLAMA_DIR "llama-server.exe" }
+    $adapter = Join-Path $localDir "adapters_gguf\final_model\adapter.gguf"
+    if ($env:CHORDLOGIC_LLAMA_ADAPTER_GGUF) { $adapter = $env:CHORDLOGIC_LLAMA_ADAPTER_GGUF }
+    if (-not (Test-Path $exe)) { $missing += "llama.cpp: $exe" }
+    if (-not (Test-Path $adapter)) { $missing += "the adapter in llama.cpp format: $adapter" }
+    return $missing
+}
+
+# What real mode needs and is missing: the GPU Python environment (with PyTorch) and the Run 3 adapter folder.
+function Get-RealMissing {
+    $missing = @()
+    $py = Join-Path $server ".venv\Scripts\python.exe"
+    if ($env:CHORDLOGIC_PYTHON) { $py = $env:CHORDLOGIC_PYTHON }
+    $torch = Join-Path (Split-Path (Split-Path $py -Parent) -Parent) "Lib\site-packages\torch"
+    $adapterDir = Find-AdapterDir
+    if (-not (Test-Path $torch)) { $missing += "the GPU Python environment with PyTorch: $torch" }
+    if (-not (Test-Path (Join-Path $adapterDir "adapter_model.safetensors"))) { $missing += "the Run 3 adapter folder: $adapterDir" }
+    return $missing
+}
+
+# With no -Mode, look at the graphics card and at what is set up on this PC. An NVIDIA GPU uses real mode when real
+# mode is set up; otherwise it uses llama.cpp (which also runs on NVIDIA cards). Any other card uses llama.cpp.
 if ($Mode -eq "auto") {
     $gpus = @()
     try { $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    if ($TestGpuName) { $gpus = @($TestGpuName) }
     if ($gpus -match "NVIDIA") {
-        $Mode = "real"
-        Write-Host "Found NVIDIA GPU: using the fine-tuned model with PyTorch (real mode)."
+        $realMissing = @(Get-RealMissing)
+        $llamaMissing = @(Get-LlamaCppMissing)
+        if ($realMissing.Count -eq 0) {
+            $Mode = "real"
+            Write-Host "Found NVIDIA GPU: using the fine-tuned model with PyTorch (real mode)."
+        } elseif ($llamaMissing.Count -eq 0) {
+            $Mode = "llamacpp"
+            Write-Host "Found NVIDIA GPU, but real mode is not set up on this PC, so FretBot uses llama.cpp (the same fine-tuned model)."
+        } else {
+            $lines = ($realMissing + $llamaMissing | ForEach-Object { "         - $_" }) -join "`n"
+            Stop-Setup ("The fine-tuned model is not set up on this PC. Not found:`n$lines`n" +
+                "       Put the ChordLogic-Local folder inside or next to this folder: see docs\GROUPMATE_SETUP.md.")
+        }
     } else {
         $Mode = "llamacpp"
         Write-Host "No NVIDIA GPU ($($gpus -join ', ')): using llama.cpp."
@@ -89,11 +152,9 @@ if ($env:CHORDLOGIC_PYTHON) { $python = $env:CHORDLOGIC_PYTHON } else { $python 
 $env:CHORDLOGIC_MODEL_MODE = $Mode
 
 if ($Mode -eq "llamacpp") {
-    # The ChordLogic-Local folder (llama.cpp and the adapter in llama.cpp format), next to chordlogic-xai.
-    # Set CHORDLOGIC_LOCAL to use another place.
-    if (-not $env:CHORDLOGIC_LOCAL) {
-        $env:CHORDLOGIC_LOCAL = Join-Path (Split-Path $root -Parent) "ChordLogic-Local"
-    }
+    # The ChordLogic-Local folder (llama.cpp and the adapter in llama.cpp format), inside or next to the folder of
+    # this script (Find-LocalDir). Set CHORDLOGIC_LOCAL to use another place.
+    $env:CHORDLOGIC_LOCAL = Find-LocalDir
     if (-not $env:CHORDLOGIC_LLAMA_DIR) { $env:CHORDLOGIC_LLAMA_DIR = Join-Path $env:CHORDLOGIC_LOCAL "llama.cpp" }
     if (-not $env:CHORDLOGIC_LLAMA_ADAPTER_GGUF) {
         $env:CHORDLOGIC_LLAMA_ADAPTER_GGUF = Join-Path $env:CHORDLOGIC_LOCAL "adapters_gguf\final_model\adapter.gguf"
@@ -108,17 +169,15 @@ if ($Mode -eq "llamacpp") {
 }
 
 if ($Mode -eq "real") {
-    # The Run 3 adapter folder. By default it is in the research project next to chordlogic-xai.
-    if (-not $env:CHORDLOGIC_ADAPTER_DIR) {
-        $env:CHORDLOGIC_ADAPTER_DIR = Join-Path (Split-Path $root -Parent) "ChordLogic DataPrePro & Model\MODEL\Results\retrain_2026-11-02\chordlogic_final_lora_best"
-    }
+    # The Run 3 adapter folder: in the research project inside or next to this folder (Find-AdapterDir).
+    $env:CHORDLOGIC_ADAPTER_DIR = Find-AdapterDir
     # To put the 6.4 GB base-model download on another drive, remove the # from the next line and change the path.
     # $env:HF_HOME = "D:\hf"
 }
 
 # ---- 2. Check the files and tools -----------------------------------------------------------------------------
-if (-not (Test-Path (Join-Path $root "package.json"))) { Stop-Setup "package.json not found. Keep this script in the chordlogic-xai folder." }
-if (-not (Test-Path (Join-Path $server "app.py"))) { Stop-Setup "server\app.py not found. Keep this script in the chordlogic-xai folder." }
+if (-not (Test-Path (Join-Path $root "package.json"))) { Stop-Setup "package.json not found. Keep this script in the folder you cloned from GitHub." }
+if (-not (Test-Path (Join-Path $server "app.py"))) { Stop-Setup "server\app.py not found. Keep this script in the folder you cloned from GitHub." }
 
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { Stop-Setup "Node.js (npm) was not found. Install Node.js 20 or newer (LTS) from nodejs.org." }
@@ -126,10 +185,10 @@ if (-not $npm) { Stop-Setup "Node.js (npm) was not found. Install Node.js 20 or 
 if ($Mode -eq "llamacpp") {
     $llamaExe = Join-Path $env:CHORDLOGIC_LLAMA_DIR "llama-server.exe"
     if (-not (Test-Path $llamaExe)) {
-        Stop-Setup "llama.cpp not found: $llamaExe`n       Set CHORDLOGIC_LOCAL to the ChordLogic-Local folder (see HOW_TO_RUN.md)."
+        Stop-Setup "llama.cpp not found: $llamaExe`n       Put the ChordLogic-Local folder inside or next to this folder, or set CHORDLOGIC_LOCAL (see docs\GROUPMATE_SETUP.md)."
     }
     if (-not (Test-Path $env:CHORDLOGIC_LLAMA_ADAPTER_GGUF)) {
-        Stop-Setup "Adapter not found: $($env:CHORDLOGIC_LLAMA_ADAPTER_GGUF)"
+        Stop-Setup "Adapter not found: $($env:CHORDLOGIC_LLAMA_ADAPTER_GGUF)`n       It comes in ChordLogic-Local.zip (see docs\GROUPMATE_SETUP.md)."
     }
     if (-not (Test-Path $baseGguf)) {
         Stop-Setup "The base model was not found: $baseGguf`n       Run: ollama pull llama3.2:3b"
@@ -142,7 +201,7 @@ if ($Mode -eq "real") {
         Stop-Setup "Python not found: $python`n       Make the GPU environment first: HOW_TO_RUN.md, NVIDIA laptop, one-time setup."
     }
     if (-not (Test-Path (Join-Path $env:CHORDLOGIC_ADAPTER_DIR "adapter_model.safetensors"))) {
-        Stop-Setup "Adapter not found: $($env:CHORDLOGIC_ADAPTER_DIR)`n       Set CHORDLOGIC_ADAPTER_DIR to the chordlogic_final_lora_best folder."
+        Stop-Setup "Adapter not found: $($env:CHORDLOGIC_ADAPTER_DIR)`n       Set CHORDLOGIC_ADAPTER_DIR to the chordlogic_final_lora_best folder, or start with -Mode llamacpp."
     }
     Write-Host "Adapter: $($env:CHORDLOGIC_ADAPTER_DIR)"
 }

@@ -9,6 +9,11 @@ FretBot is two programs: the back end (Python, port 8000), which runs the model 
 |---|---|---|
 | AMD desktop (RX 6600), no NVIDIA GPU | `llamacpp` | the fine-tuned model through llama.cpp |
 | NVIDIA laptop | `real` | the fine-tuned model on the GPU: **the setup of the paper's results** |
+| NVIDIA PC without the PyTorch setup, with `ChordLogic-Local` | `llamacpp` | the fine-tuned model through llama.cpp |
+
+On an NVIDIA PC the script uses real mode only when the PyTorch environment and the Run 3 adapter folder are both
+there; otherwise it uses llama.cpp. It looks for `ChordLogic-Local` and `ChordLogic DataPrePro & Model` inside the
+clone folder and next to it. Groupmates: see `docs\GROUPMATE_SETUP.md`.
 
 `-Mode` is only needed to force a mode: `-Mode llamacpp`, `-Mode real` or `-Mode mock` (a stand-in, no model, for front-end
 work on any computer), for example `.\start_fretbot.cmd -Mode mock`.
@@ -150,7 +155,7 @@ The first `start_fretbot.cmd` on the laptop runs `npm install` by itself.
 
 ### Start and check
 
-Plug the laptop in: on battery, the GPU slows down. Then double-click `start_fretbot.cmd` (it picks real mode on an NVIDIA GPU).
+Plug the laptop in: on battery, the GPU slows down. Then double-click `start_fretbot.cmd` (it picks real mode on an NVIDIA GPU once the setup above is done).
 
 - The first start downloads the base model (about 6.4 GB) into `%USERPROFILE%\.cache\huggingface`. The script waits
   up to an hour for it. After that the model loads in under a minute.

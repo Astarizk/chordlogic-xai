@@ -81,6 +81,16 @@ def user_text(question):
     return f"{question['instruction']}\n\n{question['input']}" if question.get("input") else question["instruction"]
 
 
+_DEVICE_RE = re.compile(r"^\s*(Vulkan|CUDA|ROCm|SYCL|Metal)0: (.+?) \(", re.M)
+
+
+def device_line(text):
+    """(backend, GPU name) from llama-server --list-devices, or None: "CUDA0: NVIDIA GeForce RTX 3050 (4095 MiB, ...)"
+    gives ("CUDA", "NVIDIA GeForce RTX 3050")."""
+    m = _DEVICE_RE.search(text)
+    return (m.group(1), m.group(2).strip()) if m else None
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -147,18 +157,19 @@ class LlamaCppModel:
         raise RuntimeError(f"llama-server did not get ready in {timeout_s} s; see {self.log_path}")
 
     def _device_name(self):
-        """The GPU llama.cpp uses (llama-server --list-devices: "Vulkan0: AMD Radeon RX 6600 (8176 MiB, ...)"),
-        plus "(llama.cpp, Vulkan)"."""
-        name = None
+        """The GPU llama.cpp uses (llama-server --list-devices: "Vulkan0: AMD Radeon RX 6600 (8176 MiB, ...)", or
+        "CUDA0: NVIDIA GeForce RTX 3050 ..." with the CUDA build), plus "(llama.cpp, Vulkan)" or "(llama.cpp, CUDA)"."""
+        name, backend = None, "Vulkan"
         if os.path.isfile(self.exe):
             try:
                 out = subprocess.run([self.exe, "--list-devices"], capture_output=True, text=True, timeout=30,
                                      encoding="utf-8", errors="replace")
-                m = re.search(r"Vulkan0: (.+?) \(", out.stdout + out.stderr)
-                name = m.group(1).strip() if m else None
+                m = device_line(out.stdout + out.stderr)
+                if m:
+                    backend, name = m
             except (OSError, subprocess.SubprocessError):
                 pass
-        return f"{name or 'GPU'} (llama.cpp, Vulkan)"
+        return f"{name or 'GPU'} (llama.cpp, {backend})"
 
     def _post(self, path, body, timeout=600):
         req = urllib.request.Request(self.url + path, data=json.dumps(body).encode("utf-8"),
