@@ -12,7 +12,7 @@
 // ================================================================
 
 import { useState, useRef, useEffect } from 'react';
-import { CHORD_QUICK_PICKS, QUICK_SUGGESTIONS, RANDOMIZE_POOL } from '../data/suggestions';
+import { CHORD_QUICK_PICKS, MODEL_QUESTION_GROUPS, QUICK_SUGGESTIONS, RANDOMIZE_POOL } from '../data/suggestions';
 import { StatusDot, STATUS_TEXT } from './ModelStatusBar';
 import LevelBadge from './LevelBadge';
 import { sourceLabel } from '../utils/modelStatus';
@@ -87,11 +87,8 @@ export default function ChatPanel({ messages, onSend, isLoading = false, draft =
               }>
                 {msg.sender === 'user' ? 'You' : 'FretBot'}
               </p>
-              {msg.source && (
-                <p className={`mb-2 flex items-center gap-1.5 text-xs ${STATUS_TEXT[sourceLabel(msg.source).kind] || ''}`}>
-                  <StatusDot kind={sourceLabel(msg.source).kind} />
-                  {sourceLabel(msg.source).text}
-                </p>
+              {sourceLabel(msg.source) && (
+                <p className="mb-2 text-xs text-muted-foreground">{sourceLabel(msg.source).text}</p>
               )}
               <p className="whitespace-pre-line">{msg.text}</p>
               {msg.level && (
@@ -179,9 +176,18 @@ export default function ChatPanel({ messages, onSend, isLoading = false, draft =
           }}
         >
           <option value="" disabled>Choose an example question…</option>
-          {QUICK_SUGGESTIONS.map((s, i) => (
-            <option key={i} value={s}>{s}</option>
+          {MODEL_QUESTION_GROUPS.map((group) => (
+            <optgroup key={group.heading} label={group.heading}>
+              {group.questions.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </optgroup>
           ))}
+          <optgroup label="More examples">
+            {QUICK_SUGGESTIONS.map((s, i) => (
+              <option key={i} value={s}>{s}</option>
+            ))}
+          </optgroup>
         </select>
         </label>
       </div>

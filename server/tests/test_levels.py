@@ -69,4 +69,4 @@ def test_a_lookup_shows_the_chord_level(client, prompt, chord, level):
 
 def test_an_answer_without_chords_has_no_level(client):
     assert ask(client, "hi")["chord_level"] is None
-    assert ask(client, "How do I play Cadd9?")["chord_level"] is None
+    assert ask(client, "Who won the game?")["chord_level"] is None

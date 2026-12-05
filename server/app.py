@@ -87,7 +87,7 @@ LIMIT = RateLimit(settings.RATE_LIMIT_PER_MINUTE)
 def health():
     engine = STATE.get("engine")
     return {"ok": engine is not None, "model": settings.MODEL_MODE, "model_ready": engine is not None,
-            **(engine.info if engine else {})}
+            "version": "v2" if settings.V2 else "evaluated", **(engine.info if engine else {})}
 
 
 def check_request(body, request):

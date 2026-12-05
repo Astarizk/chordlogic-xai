@@ -34,7 +34,9 @@ export function StatusDot({ kind, className = '' }) {
   return <span className={`inline-block w-2 h-2 shrink-0 rounded-full ${DOT[kind] || DOT.checking} ${className}`} aria-hidden="true" />;
 }
 
+// Shown only while the back end is starting or offline. When the model is ready there is no bar (Jay, 2026-12-05).
 export default function ModelStatusBar({ status }) {
+  if (status.kind !== 'offline' && status.kind !== 'checking') return null;
   return (
     <div className={`shrink-0 border-b border-border ${BAR[status.kind] || BAR.checking}`} role="status" aria-live="polite">
       <div className="mx-auto max-w-7xl lg:max-w-none flex flex-wrap items-center gap-x-3 gap-y-1 px-4 sm:px-6 py-2 font-chat text-xs">

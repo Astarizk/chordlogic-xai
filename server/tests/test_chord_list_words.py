@@ -224,7 +224,9 @@ def test_an_invented_chord_in_the_note_is_caught_and_the_list_is_shown_alone(eng
     assert "Cmaj9" not in d["text"] and "Dsus4" not in d["text"]
     assert d["text"] == library_text("what are the hard chords?")
     note = d["validation_report"]["explanation"]
-    assert note["source"] == "fallback" and note["rejected"] == [["chord_not_in_list"]] * 2
+    # version 2 also names the chords outside the study's 60 (Cmaj9, Dsus4)
+    assert note["source"] == "fallback" and len(note["rejected"]) == 2
+    assert all("chord_not_in_list" in kinds for kinds in note["rejected"])
     assert d["status"] == "safe_default" and d["model"] == "mock"
 
 
@@ -281,7 +283,7 @@ def test_the_note_gets_a_small_token_limit_and_the_exact_chords(engine_as):
             return super().explanation(question, context, system, plain_text, on_text, max_tokens)
 
     ask(engine_as(Recording()), "what are the hard chords?")
-    assert seen["max_tokens"] == tutor.LIST_NOTE_MAX_TOKENS and seen["system"] == tutor.TEACHER_PROMPT
+    assert seen["max_tokens"] == tutor.LIST_NOTE_MAX_TOKENS and seen["system"] == tutor.teacher_prompt()
     listed = re.search(r"chords: ([^;]+)", seen["question"]["input"]).group(1).split(", ")
     assert listed == sorted(lib.chords_at_level(3), key=lib.VOCABULARY.index)
     assert '"what are the hard chords?"' in seen["question"]["instruction"]

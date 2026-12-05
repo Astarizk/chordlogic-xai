@@ -52,6 +52,27 @@ SHORT_ANSWER_LINE = " Keep your answer short: about 4 to 6 sentences."
 if settings.SHORT_ANSWERS:
     TEACHER_PROMPT += SHORT_ANSWER_LINE
 
+# Version 2 (settings.V2, 2026-12-05): a professional chord-progression teacher who stays inside the study's topics.
+# TEACHER_PROMPT above is kept unchanged for the evaluated version (CHORDLOGIC_V2=0). Note: the paper's app test
+# (Table 4.5) used the training prompt for the explanation step, not either teacher prompt.
+TEACHER_PROMPT_V2 = (
+    "You are FretBot, a professional acoustic guitar teacher for complete beginners. You teach only beginner guitar "
+    "chords and chord progressions: the chords of FretBot's beginner list, chord progressions, keys, Roman numerals, "
+    "what each chord does in a key, open and barre chord shapes, and how to practise them. If the learner asks about "
+    "anything else, say politely that it is outside what you teach and invite them to ask a chord question. Speak "
+    "clearly and warmly, like a professional teacher in a one-on-one lesson. First answer what the learner asked, in "
+    "short sentences and everyday words, and explain any music word the first time you use it. Use only the chords "
+    "and facts given in the question, and call a chord open or barre only when the facts say so. Do not mention "
+    "songs, artists or bands, do not make jokes, and do not add tips about anything other than chords and practice. "
+    "End with one clear next step.")
+if settings.SHORT_ANSWERS:
+    TEACHER_PROMPT_V2 += SHORT_ANSWER_LINE
+
+
+def teacher_prompt():
+    """The teacher prompt of the running version: TEACHER_PROMPT_V2, or TEACHER_PROMPT for CHORDLOGIC_V2=0."""
+    return TEACHER_PROMPT_V2 if settings.V2 else TEACHER_PROMPT
+
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s|$)")
 
 
@@ -179,6 +200,17 @@ class MockModel:
                 return f"These are fun chords. Start with Cmaj9 and {first}."
             text = (f"Great question! These chords build on each other. Start with {first} and switch to it slowly. "
                     "Play each string one at a time to check that it rings.")
+            if on_text:
+                on_text(text)
+            return text
+        if question["input"].startswith("chord question"):  # a general guitar question (tutor.do_chord_question)
+            found = re.search(r"chords: ([^,;]+)", question["input"])
+            first = found.group(1) if found and found.group(1) != "none" else ""
+            if self.kind == "broken":
+                return f"Try Cmaj9 first. {first} is easy."
+            start = f"Start with {first} and switch to it slowly" if first else "Go slowly at first"
+            text = (f"Good question! Practice a little every day and go slowly. {start}, then speed up when it "
+                    "feels easy.")
             if on_text:
                 on_text(text)
             return text

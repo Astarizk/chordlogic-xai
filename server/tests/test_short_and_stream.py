@@ -52,7 +52,7 @@ def test_a_rejected_draft_is_replaced_by_the_safe_default(make_client):
     assert "Cmaj9" in draft and "Cmaj9" not in answer["explanation"]  # the rejected draft never reaches the answer
 
 
-def test_no_model_call_means_no_draft(client):
+def test_no_model_call_means_no_draft(evaluated, client):
     events = stream(client, "Show me Bm")
     assert [e["type"] for e in events] == ["final"] and events[0]["answer"]["model"] == "none"
 

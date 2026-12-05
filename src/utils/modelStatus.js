@@ -37,26 +37,28 @@ export function describeStatus(health, error) {
       detail: 'No model is loaded. A stand-in writes the chords and the rule engine writes the explanations.',
     };
   }
+  // Which version answers: "v2" (start_fretbot.cmd) or "evaluated", the paper's version (start_fretbot_evaluated.cmd)
+  const version = health.version === 'evaluated' ? ' · evaluated version (paper)' : health.version === 'v2' ? ' · version 2' : '';
   const sha = health.adapter_sha256 ? `adapter SHA-256 ${health.adapter_sha256.slice(0, 12)}…` : 'no adapter';
   if (health.model === 'llamacpp' && health.fine_tuned && health.adapter_is_run3) {
     // Run 3's adapter converted for llama.cpp (its hash is checked against the converted file): runs on an AMD
     // GPU. The 4-bit base file is Ollama's, not the one of the paper's tests.
     return {
       kind: 'fine_tuned',
-      label: 'Fine-tuned model online (llama.cpp)',
+      label: `Fine-tuned model online (llama.cpp)${version}`,
       detail: `Llama 3.2 3B (4-bit GGUF) + the final Run 3 adapter in llama.cpp format, on ${health.device}`,
     };
   }
   if (health.fine_tuned && health.adapter_is_run3) {
     return {
       kind: 'fine_tuned',
-      label: 'Fine-tuned model online',
+      label: `Fine-tuned model online${version}`,
       detail: `Llama-3.2-3B + Run 3 LoRA adapter (${sha}) on ${health.device}`,
     };
   }
   return {
     kind: 'other',
-    label: 'Model online — but the adapter is NOT Run 3',
+    label: `Model online — but the adapter is NOT Run 3${version}`,
     detail: `${health.adapter || 'unknown adapter'} (${sha}) on ${health.device || 'unknown device'}`,
   };
 }
@@ -86,24 +88,15 @@ export function useModelStatus() {
   return { ...describeStatus(health, offline), health, refresh };
 }
 
-// What produced one reply (the back end's "model" and "status" fields)
+// The small gray label above a reply. Only two answers get one (Jay, 2026-12-05):
+//   "Chord dictionary" — the answer came from the chord dictionary or fixed text, with no model
+//   "Safe Default"     — the model's answer failed the checks, so the program's answer is shown
+// Model answers get no label. The source and status stay in the API answer (validation_report).
 export function sourceLabel(source) {
   if (!source) return null;
-  if (source.model === 'mock') return { text: 'Mock — not the fine-tuned model', kind: 'mock' };
-  if (source.chordList) {
-    if (source.model === 'real' || source.model === 'llamacpp') {
-      if (source.status === 'safe_default') {
-        return { text: "List from chord library — the model's note failed the checks, so it is left out", kind: 'other' };
-      }
-      return { text: 'Fine-tuned model · list from chord library · checked by guardrail', kind: 'fine_tuned' };
-    }
-    if (source.modelOffline) return { text: 'Chord library only — the model is offline', kind: 'checking' };
-  }
-  if (source.model === 'real' || source.model === 'llamacpp') {
-    if (source.status === 'safe_default') {
-      return { text: 'Safe Default — the model\'s answer failed the checks; the rule engine wrote part of it', kind: 'other' };
-    }
-    return { text: 'Fine-tuned model · checked by the guardrail', kind: 'fine_tuned' };
-  }
-  return { text: 'Chord dictionary / fixed text — no model needed', kind: 'checking' };
+  if (source.status === 'safe_default') return { text: 'Safe Default', kind: 'checking' };
+  // fixed replies (a learner note, help, off-topic) do not come from the chord dictionary, so they get no label
+  if (['learner_note', 'help', 'out_of_scope'].includes(source.intent)) return null;
+  if (source.model === 'none' || source.modelOffline) return { text: 'Chord dictionary', kind: 'checking' };
+  return null;
 }

@@ -116,8 +116,7 @@ def test_i_want_with_chords_and_an_order_builds_a_progression(text, required):
     assert req.intent == "progression_generation" and req.must_include == required
 
 
-@pytest.mark.parametrize("text", ["I know G, C and D", "I want to play a guitar", "I want to play Bm",
-                                  "I can play G then C"])
+@pytest.mark.parametrize("text", ["I know G, C and D", "I want to play a guitar", "I can play G then C"])
 def test_other_statements_stay_notes(text):
     assert read_request(text, None, None, None, None).intent == "learner_note"
 
@@ -220,7 +219,7 @@ def test_named_chords_and_what_is_questions_are_unchanged(text, intent, chords):
     assert (req.intent, req.chords, req.chord_group) == (intent, chords, None)
 
 
-def test_show_me_a_barre_chord_answers_with_barre_shapes(client):
+def test_show_me_a_barre_chord_answers_with_barre_shapes(evaluated, client):
     from conftest import ask
     d = ask(client, "Show me a Barre chord")
     assert d["intent"] == "chord_lookup" and d["model"] == "none" and d["displayChord"]

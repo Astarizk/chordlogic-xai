@@ -26,6 +26,20 @@ class Counting(MockModel):
         return super().progression(*args, **kwargs)
 
 
+@pytest.fixture(autouse=True)
+def evaluated_version(evaluated):
+    """These tests describe the evaluated version (CHORDLOGIC_V2=0): lookups, concepts and greetings with no model.
+    Version 2 is tested in test_followups.py."""
+
+
+@pytest.fixture
+def fixed_help(monkeypatch):
+    """The old setup: a guitar message FretBot cannot read gets the fixed "Did you mean" reply, not the model."""
+    import settings
+
+    monkeypatch.setattr(settings, "V2", False)
+
+
 @pytest.fixture
 def counted(client):
     import app as server
@@ -261,7 +275,7 @@ def test_a_rephrased_question_is_not_a_statement(client):
 
 @pytest.mark.parametrize("message", ["how do I tune my guitar", "how do I hold a pick", "why do my strings buzz",
                                      "my guitar sings purple on tuesdays"])
-def test_a_guitar_message_it_cannot_read_offers_guesses(counted, message):
+def test_a_guitar_message_it_cannot_read_offers_guesses(fixed_help, counted, message):
     d = ask(counted, message)
     assert d["intent"] == "help" and Counting.calls == 0
     assert d["text"] == "I'm not sure what you mean. Did you mean:" and 2 <= len(d["suggestions"]) <= 3
@@ -705,7 +719,7 @@ def test_guesses_come_from_the_recognised_words():
 
 @pytest.mark.parametrize("message", ["my guitar sings purple on tuesdays", "my chords taste strange", "my notes are sleepy",
                                      "the fingers of my tempo", "that theory stuff", "G major"])
-def test_every_guess_is_a_question_fretbot_can_answer(client, message):
+def test_every_guess_is_a_question_fretbot_can_answer(fixed_help, client, message):
     d = ask(client, message)
     assert d["suggestions"], message
     for question in d["suggestions"]:
@@ -793,7 +807,7 @@ def test_a_quoted_list_of_chords_is_not_ignored(client, message):
     assert ask(client, message)["intent"] == "progression_explanation"
 
 
-def test_a_key_left_after_a_long_quote_offers_that_key(counted):
+def test_a_key_left_after_a_long_quote_offers_that_key(fixed_help, counted):
     d = ask(counted, 'what is "a really long quoted phrase with many words" in C major')
     assert d["suggestions"][0] == "What is C major?"
 
@@ -969,15 +983,16 @@ def test_the_related_key_is_right_in_every_key(key):
     assert other.split()[1] != key.split()[1] and tutor.related_key(other).split()[0] == key.split()[0]
 
 
-def test_a_sad_request_with_no_key_uses_a_minor(client):
+def test_a_sad_request_with_no_key_uses_a_minor_key(client):
     d = ask(client, "give me a sad progression")
-    assert d["key"] == "A minor" and "did not name a key" not in d["text"]
-    assert "You asked for something sad. A minor is a minor key" in d["text"]
+    assert d["key"] in tutor.SAD_DEFAULT_KEYS and "did not name a key" not in d["text"]
+    assert f"You asked for something sad. {d['key']} is a minor key" in d["text"]
 
 
-def test_a_happy_request_with_no_key_stays_in_c_major(client):
+def test_a_happy_request_with_no_key_uses_a_major_key(client):
     d = ask(client, "give me a happy progression for a beginner")
-    assert d["key"] == "C major" and "You asked for something happy. C major is a major key" in d["text"]
+    assert d["key"] in tutor.DEFAULT_KEYS
+    assert f"You asked for something happy. {d['key']} is a major key" in d["text"]
 
 
 def test_a_named_key_that_does_not_fit_says_so(client):
@@ -1021,10 +1036,10 @@ def test_a_sentence_about_one_chord_is_not_a_mood_sentence(text):
 
 # ---- FretBot does not explain why it chose the key, but the learner can still see which key it is
 
-@pytest.mark.parametrize("message,key", [("give me a beginner chord progression", "C major"),
-                                         ("give me a sad progression", "A minor"),
-                                         ("give me a progression with D and E", "A major")])
-def test_a_request_with_no_key_keeps_its_key_but_not_the_line_about_it(client, message, key):
+@pytest.mark.parametrize("message,keys", [("give me a beginner chord progression", tutor.DEFAULT_KEYS),
+                                          ("give me a sad progression", tutor.SAD_DEFAULT_KEYS),
+                                          ("give me a progression with D and E", ("A major",))])
+def test_a_request_with_no_key_keeps_its_key_but_not_the_line_about_it(client, message, keys):
     d = ask(client, message)
-    assert d["key"] == key and f"in {key}" in d["text"]
+    assert d["key"] in keys and f"in {d['key']}" in d["text"]
     assert "You did not name a key" not in d["text"] and "a key that fits" not in d["text"]

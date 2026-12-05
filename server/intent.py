@@ -101,6 +101,19 @@ MOOD_WORDS = {**dict.fromkeys(("happy", "bright", "cheerful", "joyful", "upbeat"
               **dict.fromkeys(("sad", "melancholic", "melancholy", "gloomy", "dark", "sorrowful", "mournful", "somber",
                                "sombre", "depressing", "heartbroken"), "sad")}
 _MOOD_RE = re.compile(rf"\b({'|'.join(MOOD_WORDS)})\b", re.I)
+# "make it sadder": the word with -er, read as the plain mood word
+MORE_MOOD_WORDS = {"sadder": "sad", "happier": "happy", "brighter": "bright", "darker": "dark", "gloomier": "gloomy",
+                   "more cheerful": "cheerful", "more melancholic": "melancholic", "more upbeat": "upbeat"}
+_MORE_MOOD_RE = re.compile(rf"\b({'|'.join(MORE_MOOD_WORDS)})\b", re.I)
+
+
+def find_mood(text):
+    """The mood word of a message ("sad", or "sad" for "sadder"), or None."""
+    found = _MOOD_RE.search(text)
+    if found:
+        return found.group(1).lower()
+    more = _MORE_MOOD_RE.search(text) if settings.V2 else None
+    return MORE_MOOD_WORDS[more.group(1).lower()] if more else None
 _CONFUSED_RE = re.compile(r"\b(?:don'?t|do not) (?:understand|get)\b|\bconfus\w*|\bwhat do you mean\b|\bi'?m lost\b|"
                           r"\bexplain (?:that|it) again\b", re.I)
 _GROUP_WORDS = (("barre", r"barre|bar"), ("seventh", r"7th|seventh"), ("minor", r"minor"), ("major", r"major"),
@@ -120,6 +133,8 @@ _WHAT_IS_RE = re.compile(r"^(?:what\s+is|what\s+are|whats|what\s+s)\s+(.*)$")
 _ONE_CHORD_RE = re.compile(r"\b(?:a|an|one)\s+(?:\w+\s+){0,2}chord\b(?!\s+list)")
 # A key in a list question counts only with these words ("all chords in G"). "Give me chords in G" is a progression.
 _KEY_LIST_WORDS = ("all", "every", "list", "which", "what")
+# version 2: "show me the chords in A minor" and "I want to learn the chords in G" ask for the list too
+_KEY_LIST_WORDS_V2 = ("show", "see", "display", "learn", "teach")
 _FILLER_WORDS = frozenset(
     "a about again am an and are at be can could do does explain fretbot for good hello help hey hi hola how i im in is it "
     "kumusta me more morning afternoon evening much my next of on please po simple simpler simply so tell thank thanks "
@@ -148,6 +163,38 @@ _ABOUT_CHORDS_RE = re.compile(r"\b(?:explanation|meaning|analysis|breakdown)\b",
 MAX_REQUIRED_CHORDS = 7  # room for the home chord in a progression of at most 8
 _NEXT_RE = re.compile(r"\b(?:next chord|what comes (?:next|after)|comes next|what (?:chord )?(?:should|could|would|can)"
                       r" (?:come|go|follow)|follows?|after|predict|continue)\b", re.I)
+# Version 2 (settings.V2) also reads "what's next", "and then?" and "what now?" as next-chord questions
+_NEXT_V2_RE = re.compile(_NEXT_RE.pattern[:-3] + r"|what'?s next|what is next|then what|what now|next one|play next|"
+                         r"and then(?=\s*[?.!]*\s*$))\b", re.I)
+# A short follow-up of the last answer: "how do I play it?", "make it sadder", "the minor one", "an easier one".
+# It counts as a guitar message only when there is a last answer to follow.
+_FOLLOW_UP_RE = re.compile(r"\b(?:it|this|that|these|those|them|one|ones|version|again|another|instead|more|else|"
+                           r"easier|harder|simpler|sadder|happier|brighter|darker|slower|faster|next|then)\b", re.I)
+MAX_FOLLOW_UP_WORDS = 10
+
+# Version 2 teacher advice. The model answers these with facts the program works out (tutor.do_advice).
+# "Bm is too hard. What can I play instead?": an easier chord with the same job
+_EASIER_CHORD_RE = re.compile(r"\btoo (?:hard|difficult|tough)\b|\bcan'?t play\b|\bcannot play\b|\binstead\b|"
+                              r"\beasier (?:chord|one|version|way)\b|\balternative\b|\breplace\b|\bsubstitute\b|"
+                              r"\bswap\b", re.I)
+# "How do I switch from G to C faster?", "changing between Am and F"
+_SWITCH_RE = re.compile(r"\b(?:switch|chang|mov|go|get|transition)\w*\b[^.?!]*\b(?:from|between)\b", re.I)
+# "Which chords in G major should I learn first?"
+_LEARN_FIRST_RE = re.compile(r"\b(?:learn|practi[cs]e|start|begin|play)\w*\b[^.?!]*\bfirst\b|"
+                             r"\bwhere (?:should|do) I (?:start|begin)\b", re.I)
+# "Why does Em sound sad in G major?"
+_WHY_CHORD_RE = re.compile(r"\bwhy (?:does|do|is|would|can)\b", re.I)
+# "What is the job of the V chord here?"
+_JOB_NUMERAL_RE = re.compile(rf"\b(?:job|role|function|purpose|use)\s+of\s+(?:the\s+)?({NUMERAL})(?![A-Za-z0-9])")
+# "Why does D lead back to G?": G is the home chord, so the key is G major
+_RESOLVE_TO_RE = re.compile(rf"\b(?:leads?|go(?:es)?|resolves?|moves?|pulls?|returns?)\b[^.?!]*?\bto (?:the )?"
+                            rf"({tf.CHORD})(?![A-Za-z0-9#/])")
+# "Make it easier" after a progression
+_EASIER_FOLLOW_RE = re.compile(r"\b(?:easier|simpler|more easy|less (?:hard|difficult)|too (?:hard|difficult))\b",
+                               re.I)
+# "the minor one", "a seventh version": the last chord shown, with another quality
+_QUALITY_SWITCH_RE = re.compile(r"\b(minor|major|7th|seventh)\b", re.I)
+QUALITY_SUFFIX = {"minor": "m", "major": "", "7th": "7", "seventh": "7"}
 _EXPLAIN_RE = re.compile(r"\b(?:explain|why|what job|jobs?|function|role|analy[sz]e|analysis|step[- ]by[- ]step|"
                          r"break (?:it|this|these|that)? ?down|what does|mean|how do these|how does|sounds?|feel|mood|"
                          r"theory|harmon\w*|purpose|work together)\b", re.I)
@@ -163,6 +210,9 @@ _BUILD_CUE_RE = re.compile(r"\b(?:start(?:s|ing)?|begin(?:s|ning)?) (?:with|on)\
 _STARTS_WITH_RE = re.compile(rf"\b(?:start(?:s|ing)?|begin(?:s|ning)?) (?:with|on) (?:an? |the )?({tf.CHORD})"
                              rf"(?![A-Za-z0-9#/])")
 _WANT_RE = re.compile(r"\bI(?: want| would like|'d like| need)\b")
+# "I want to play Bm", "I need help with F": a wish that names a chord or a key is a task, not only a note
+# (version 2 only; the goal is still saved to session memory)
+_WISH_RE = re.compile(r"\bI(?: want| would like|'d like| need| wanna)\b|\b(?:help|teach) me\b|\bcan I learn\b", re.I)
 # concept questions ("What is a chord?", "What does 'relative to home' mean?"): answered by friendly.py's rule texts
 CONCEPTS = (  # (id, pattern); ids are glossary.GLOSSARY's; the most specific terms come first
     ("capo", r"\bcapos?\b"),
@@ -220,6 +270,31 @@ class Request:
     follow_up: bool = False             # "What does it do?": the concept of the previous answer
     key_follow_up: bool = False         # "How about A major?": the same concept in another key
     mood: str | None = None             # "a happy progression": the mood word, read on the progression route only
+    easier: bool = False                # "Make it easier" after a progression (version 2)
+    advice: str | None = None           # version 2 teacher advice: easier_chord, switch, learn_first, why_chord, need_key
+
+
+# Version 2: "c chord pls", "g7 chord": a chord name typed in lowercase, right before the word "chord". A lone "a" is
+# left alone, because "a chord" is the article ("am chord" and "a7 chord" are chords).
+_LOWER_CHORD_RE = re.compile(r"(?<![A-Za-z0-9#/])([a-g])(#|b)?(maj7|m7|m|7)?(?=\s+chords?\b)")
+
+
+# "how to play bm", "teach me the em": a chord name right after play, learn, show me or teach me
+_LOWER_AFTER_VERB_RE = re.compile(r"\b((?:play|learn|show me|teach me)\s+(?:the\s+)?)([a-g])(#|b)?(maj7|m7|m|7)?"
+                                  r"(?![A-Za-z0-9#/'])")
+
+
+def capitalize_chord_names(text):
+    def fix(m):
+        if m.group(1) == "a" and not (m.group(2) or m.group(3)):
+            return m.group(0)
+        return m.group(1).upper() + (m.group(2) or "") + (m.group(3) or "")
+
+    def fix_after_verb(m):
+        if m.group(2) == "a" and not (m.group(3) or m.group(4)):
+            return m.group(0)  # "play a song"
+        return m.group(1) + m.group(2).upper() + (m.group(3) or "") + (m.group(4) or "")
+    return _LOWER_AFTER_VERB_RE.sub(fix_after_verb, _LOWER_CHORD_RE.sub(fix, text))
 
 
 def normalize(text):
@@ -452,6 +527,8 @@ def find_chord_list(text, key=None):
     -> level 3; "all 7th chords" -> type 7; "list all chords in G" -> key G major.
     Not a list: progressions, songs, "what goes with Am", "explain ...", "how do I play F", "a barre chord" and
     "what are 7th chords?" (that asks what they are)."""
+    if settings.V2:
+        text = re.sub(r"\bI'd\b", "I would", text, flags=re.I)  # "I'd like to see the barre chords"
     words = _list_words(text)
     if not any(_has(words, w) for w in clw.CHORD_WORDS) and not _has(words, "chord list"):
         return None
@@ -459,9 +536,11 @@ def find_chord_list(text, key=None):
         return None
     if _has(words, "how") and not _has(words, "how many"):
         return None
-    if _ONE_CHORD_RE.search(words):
-        return None
     level = _first_match(words, clw.LEVEL_WORDS)
+    # "a barre chord" asks for examples of one type (CHORD_GROUPS). "a difficult chord" names a level, so it gets the
+    # list of that level. Level 1 words ("an easy chord") keep the examples answer.
+    if _ONE_CHORD_RE.search(words) and not (settings.V2 and level in (2, 3)):
+        return None
     kind = _first_match(words, clw.TYPE_WORDS)
     shape = _first_match(words, clw.SHAPE_WORDS)
     what_is = _WHAT_IS_RE.match(words.strip())
@@ -479,7 +558,9 @@ def find_chord_list(text, key=None):
     has_list_word = any(_has(words, w) for w in clw.LIST_WORDS)
     if not (has_list_word or level or kind is not None or shape):
         return None
-    if key and not any(_has(words, w) for w in _KEY_LIST_WORDS):
+    # "show me a minor chord" asks for one chord: the extra words count only with "chords" ("the chords in A minor")
+    key_words = _KEY_LIST_WORDS + (_KEY_LIST_WORDS_V2 if settings.V2 and re.search(r"\bchords\b", words) else ())
+    if key and not any(_has(words, w) for w in key_words):
         return None  # "give me chords in G" asks for a progression
     return {"level": level, "type": kind, "shape": shape, "key": key}
 
@@ -511,6 +592,24 @@ def on_topic(text, chord_text, keys, chords, unsupported):
     return not words and bool(_NEXT_RE.search(text) or _EXPLAIN_RE.search(text) or _THIS_RE.search(text))
 
 
+def is_follow_up(text):
+    """A short message that only makes sense after the last answer: "So what's next?", "make it sadder",
+    "how do I play it?", "the minor one". The caller checks that there is a last answer."""
+    words = re.findall(r"[A-Za-z']+", text)
+    return 0 < len(words) <= MAX_FOLLOW_UP_WORDS and bool(
+        _FOLLOW_UP_RE.search(text) or _NEXT_V2_RE.search(text) or find_mood(text) or _MORE_RE.search(text))
+
+
+def switch_quality(chord, word):
+    """"the minor one" after G -> Gm; "the major one" after Am -> A; "a seventh" after D -> D7. None if the
+    dictionary has no such chord or nothing changes."""
+    parts = tf.CHORD_PARTS_RE.match(chord)
+    if not parts:
+        return None
+    new = parts.group(1) + QUALITY_SUFFIX[word.lower()]
+    return new if new != chord and gc.shape(new) else None
+
+
 def asks_to_build_with(text, chords, explain):
     """"Give me a progression with D and E": build a new progression that uses the chords, not explain them."""
     if not chords or len(set(chords)) > MAX_REQUIRED_CHORDS or _ABOUT_CHORDS_RE.search(text):
@@ -527,6 +626,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
     t = without_long_quotes(normalize(text))
+    if settings.V2:
+        t = capitalize_chord_names(t)
     keys = find_keys(t)
     found_key = keys[0][0] if keys else None
     chord_text = without_keys(t, keys)
@@ -543,7 +644,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     # The key words are taken out first, so "the hard chords in C major" does not read "major" as a chord type.
     chord_list = find_chord_list(chord_text, found_key)  # "lsit of cords" is about guitar too
     if not (task_type or key or is_pure_greeting(t) or (next_key and last) or chord_list is not None
-            or on_topic(t, chord_text, keys, chords, req.unsupported)):
+            or (settings.V2 and last and is_follow_up(t)) or on_topic(t, chord_text, keys, chords, req.unsupported)):
         req.intent = "out_of_scope"
         return req
 
@@ -557,12 +658,18 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     focus = _FOCUS_RE.search(chord_text)
     req.focus = focus.group(1) if focus and gc.shape(focus.group(1)) else None
 
-    nxt, explain, prog_words = _NEXT_RE.search(t), _EXPLAIN_RE.search(t), _PROGRESSION_RE.search(t)
+    nxt = (_NEXT_V2_RE if settings.V2 else _NEXT_RE).search(t)
+    explain, prog_words = _EXPLAIN_RE.search(t), _PROGRESSION_RE.search(t)
     lookup = _LOOKUP_RE.search(t)
     has_last = bool(last and last.get("progression"))
     # what the previous answer was, so a follow-up knows what it follows
     last_kind = (last or {}).get("kind") or ("concept" if (last or {}).get("concept") else "progression" if has_last else None)
     last_concept = (last or {}).get("concept") if last_kind == "concept" else None
+    # the chord the last answer showed (version 2 only: the follow-up rules below need it)
+    last_chord = (last or {}).get("chord") if last_kind in ("lookup", "subject") and settings.V2 else None
+    no_new_names = not chords and not req.key and not chord_list
+    switch = _QUALITY_SWITCH_RE.search(t) if last_chord and no_new_names and is_follow_up(t) else None
+    switched = switch_quality(last_chord, switch.group(1)) if switch else None
     if task_type:
         req.intent = task_type
     elif is_pure_greeting(t) and not chords and not req.key:
@@ -583,6 +690,40 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif last_concept and not chords and not req.concepts and not req.subject and not _content_words(chord_text) \
             and (explain or _THIS_RE.search(t) or _MORE_RE.search(t) or _CONFUSED_RE.search(t)):
         req.intent, req.concepts, req.follow_up = "concept", list(last_concept), True
+    elif last_chord and no_new_names and nxt:
+        # "So what's next?" after "Show me Gm": the next chord after the chord just shown
+        req.intent, chords = "next_chord", [last_chord]
+    elif switched:
+        # "What about the minor one?" after "Show me C": the shape of Cm
+        req.intent, chords = "chord_lookup", [switched]
+    elif last_chord and no_new_names and lookup and _THIS_RE.search(t):
+        # "How do I play it?" after a chord was shown: the same chord again
+        req.intent, chords = "chord_lookup", [last_chord]
+    elif settings.V2 and has_last and last_kind == "progression" and no_new_names and find_mood(t) \
+            and is_follow_up(t):
+        # "Make it sadder" after a progression: a new progression from the same key (tutor.py moves to the
+        # relative key when the mood asks for it)
+        req.intent, req.key, req.key_source = "progression_generation", last.get("key"), "session"
+    elif settings.V2 and has_last and last_kind == "progression" and no_new_names and _EASIER_FOLLOW_RE.search(t) \
+            and is_follow_up(t):
+        # "Make it easier" after a progression: a new one with open chords only (tutor.do_generation)
+        req.intent, req.key, req.key_source, req.easier = "progression_generation", last.get("key"), "session", True
+    elif settings.V2 and (job := _JOB_NUMERAL_RE.search(t)):
+        # "What is the job of the V chord here?": the numeral in the key named, or the key of the last progression
+        key_now = req.key or (last or {}).get("key")
+        if key_now:
+            req.intent, req.numeral, req.explanation_type = "progression_explanation", job.group(1), "numeral"
+            req.key, req.key_source = key_now, req.key_source if req.key else "session"
+        else:
+            req.advice = "need_key"
+    elif settings.V2 and len(set(chords)) == 1 and _EASIER_CHORD_RE.search(t):
+        req.advice, chords = "easier_chord", chords[:1]
+    elif settings.V2 and len(set(chords)) == 2 and _SWITCH_RE.search(t):
+        req.advice, chords = "switch", list(dict.fromkeys(chords))
+    elif settings.V2 and req.key and not chords and _LEARN_FIRST_RE.search(t):
+        req.advice = "learn_first"
+    elif settings.V2 and len(set(chords)) == 1 and req.key and _WHY_CHORD_RE.search(t):
+        req.advice, chords = "why_chord", chords[:1]
     elif not chords and chord_list is not None:
         # a list of chords from the chord library: all 60, or only the ones the filters ask for
         req.intent, req.chord_group, req.chord_filter = "chord_lookup", "list", chord_list
@@ -596,7 +737,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif _WANT_RE.search(t) and chords and _BUILD_CUE_RE.search(t) and not (nxt or explain or "?" in t):
         req.intent, req.must_include, chords = "progression_generation", list(dict.fromkeys(chords)), []
     elif _STATEMENT_RE.search(t) and not (nxt or explain or prog_words or lookup or "?" in t
-                                          or _QUESTION_CLAUSE_RE.search(t) or _CONFUSED_RE.search(t)):
+                                          or _QUESTION_CLAUSE_RE.search(t) or _CONFUSED_RE.search(t)
+                                          or (settings.V2 and _WISH_RE.search(t) and (chords or req.key))):
         req.intent = "learner_note"
     elif lookup and not prog_words and not chords and found_key:
         tonic = tf.key_chord_names(found_key, tf.KEY_CHORDS)[0]  # "How do I play G major?" -> the G chord
@@ -634,6 +776,11 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             and not misspelled_music_words(t):
         req.topic, req.term = "unknown_term", m.group(1).strip()
 
+    if settings.V2 and req.intent == "progression_explanation" and not req.key and len(chords) == 2 \
+            and (home := _RESOLVE_TO_RE.search(chord_text)) and home.group(1) in chords:
+        parts = tf.CHORD_PARTS_RE.match(home.group(1))  # the chord it goes back to is home: G -> G major, Am -> A minor
+        req.key = _key_name(parts.group(1)[0], parts.group(1)[1:], "minor" if parts.group(2) in ("m", "m7") else "major")
+        req.key_source = "text"
     if req.intent == "progression_generation" and req.must_include:
         start = _STARTS_WITH_RE.search(chord_text)
         if start and start.group(1) in req.must_include:
@@ -656,6 +803,5 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             req.key, req.key_source = last.get("key"), "session"
     req.chords = chords
     if req.intent == "progression_generation":
-        found = _MOOD_RE.search(t)
-        req.mood = found.group(1).lower() if found else None
+        req.mood = find_mood(t)
     return req

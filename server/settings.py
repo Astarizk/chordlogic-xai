@@ -66,6 +66,19 @@ EXPLAIN_MAX_TOKENS = int(_env("CHORDLOGIC_EXPLAIN_MAX_TOKENS", "300" if SHORT_AN
 # answer. Set 0 to send only the checked answer.
 STREAM_DRAFTS = _env("CHORDLOGIC_STREAM", "1") == "1"
 
+# The one on/off switch for the changes of 2026-12-05 (CHORDLOGIC_V2):
+#   1 (the default) = version 2: follow-ups use session memory, more ways of asking are understood, a key is picked
+#     from the easy keys when none is named, every chord question goes to the model with the guardrail, answers stay
+#     inside the study's 60 chords, and the teacher prompt has the professional tone.
+#   0 = the evaluated version, exactly as it was before 2026-12-05 (start_fretbot_evaluated.cmd sets this).
+# The code reads settings.V2 when it answers, so the tests can switch it.
+V2 = _env("CHORDLOGIC_V2", "1") == "1"
+VERSION_NAME = "v2" if V2 else "evaluated"
+# Version 2 only: a short model note on top of a chord lookup ("Show me a G chord") or a music word ("What is a
+# capo?"). Off by default (Jay, 2026-12-05): those answers come straight from the dictionary and the glossary, with no
+# model, so they are instant and always correct. Set 1 to turn the notes back on.
+MODEL_NOTES = _env("CHORDLOGIC_MODEL_NOTES", "0") == "1"
+
 DEBUG = _env("CHORDLOGIC_DEBUG", "0") == "1"  # enables POST /api/debug/raw (local prompt tuning only)
 RATE_LIMIT_PER_MINUTE = int(_env("CHORDLOGIC_RATE_LIMIT_PER_MINUTE", "20"))  # per session and per client address
 MAX_PROMPT_CHARS = 500

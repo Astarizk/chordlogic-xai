@@ -38,9 +38,11 @@ def test_generation_passes_the_guardrail(client):
     assert d["displayChord"] == d["progression"][0] and d["safe_default_triggered"] is False
 
 
-def test_no_key_uses_c_major(client):
+def test_no_key_uses_an_easy_beginner_key(client):
+    import tutor
+
     d = ask(client, "Show me a chord progression")
-    assert d["key"] == "C major" and d["validation_report"]["key_source"] == "default"
+    assert d["key"] in tutor.DEFAULT_KEYS and d["validation_report"]["key_source"] == "default"
     assert "did not name a key" not in d["text"] and d["key"] in d["text"]
 
 
@@ -78,7 +80,7 @@ def test_a_model_error_falls_back_instead_of_failing(client):
     assert d["progression"] == ["D", "A", "Bm", "G"]
 
 
-def test_chord_lookup_shapes(client):
+def test_chord_lookup_shapes(evaluated, client):
     c = ask(client, "Show me a C chord")
     assert c["intent"] == "chord_lookup" and c["model"] == "none" and c["displayChord"] == "C"
     assert c["chord_shapes"]["C"]["frets"] == [-1, 3, 2, 0, 1, 0]

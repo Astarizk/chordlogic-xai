@@ -86,3 +86,4 @@ class HealthResponse(BaseModel):
     adapter_sha256: str | None = None
     adapter_is_run3: bool = False
     device: str | None = None
+    version: Literal["v2", "evaluated"] = "v2"           # settings.V2: version 2, or the evaluated version

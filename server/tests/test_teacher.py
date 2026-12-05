@@ -4,7 +4,7 @@ checker still reads every claim. Lookups, concepts, greetings and off-topic mess
 import pytest
 
 from conftest import ask
-from engine import TEACHER_PROMPT, MockModel
+from engine import TEACHER_PROMPT, MockModel, teacher_prompt
 
 CONVERSATION = [  # (message, intent); the conversation that felt too strict, then the other request types
     ("I am a beginner in music, i do not know what you are talking about with these progression. Can you atleast "
@@ -55,7 +55,7 @@ def test_music_questions_are_answered_by_the_model_as_the_teacher(recorded):
         assert d["intent"] == intent, message
         assert d["model"] == "mock" and d["status"] == "ok", message  # the model, not a rule-written answer
         words = [c for c in calls[start:] if c[0] == "explanation"]
-        assert words and all(system == TEACHER_PROMPT for _, system, _ in words), message
+        assert words and all(system == teacher_prompt() for _, system, _ in words), message
         assert any(message in instruction for _, _, instruction in words), message  # it answers what was asked
         assert d["validation_report"].get("final_errors", []) == [], message
 

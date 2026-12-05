@@ -118,7 +118,7 @@ def test_a_next_chord_is_greedy_and_short(llama_client):
     assert nxt["prompt"].endswith('"prediction": "') and nxt["temperature"] == 0.0 and nxt["n_predict"] == 12
 
 
-def test_a_lookup_needs_no_model(llama_client):
+def test_a_lookup_needs_no_model(evaluated, llama_client):
     d = ask(llama_client, "Show me Bm")
     assert d["model"] == "none" and FakeLlama.requests == [] and d["chord_shapes"]["Bm"]["level"] == 3
 

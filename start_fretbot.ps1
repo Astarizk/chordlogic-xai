@@ -274,6 +274,7 @@ try {
     Write-Host "  model           = $($health.model)"
     Write-Host "  fine_tuned      = $($health.fine_tuned)"
     Write-Host "  adapter_is_run3 = $($health.adapter_is_run3)"
+    Write-Host "  version         = $($health.version)   (v2 = with the changes of 2026-12-05; evaluated = the paper's version)"
     if ($health.device) { Write-Host "  device          = $($health.device)" }
     if ($Mode -ne "mock" -and -not $health.adapter_is_run3) {
         Write-Host "  WARNING: the loaded adapter is NOT Run 3. Check the adapter path." -ForegroundColor Yellow

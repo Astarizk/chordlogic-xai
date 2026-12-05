@@ -20,6 +20,12 @@ def make_client(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def evaluated(monkeypatch):
+    """The evaluated version (CHORDLOGIC_V2=0): the rules as they were before 2026-12-05."""
+    monkeypatch.setattr(settings, "V2", False)
+
+
+@pytest.fixture
 def client(make_client):
     with make_client() as c:
         yield c

@@ -26,8 +26,10 @@ A model error (for example out of GPU memory) never reaches the learner: the ans
 and the validation report names the error.
 """
 
+import contextvars
 import json
 import logging
+import random
 import re
 import time
 
@@ -39,7 +41,7 @@ import chord_library
 import guitar_chords as gc
 import music21_guard as m21g
 import theory_facts as tf
-from engine import TEACHER_PROMPT
+from engine import TEACHER_PROMPT, teacher_prompt  # noqa: F401
 from glossary import GLOSSARY, suggestions_for
 from intent import (MOOD_WORDS, find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords,
                     read_request, without_long_quotes)
@@ -48,6 +50,10 @@ from memory import new_session_id
 log = logging.getLogger("chordlogic")
 
 GENERATION_INSTRUCTION = "Give me a beginner chord progression in {key} and explain it."  # a training wording
+# The keys used when the learner names none. They all have easy open chords. A new key is picked each time, and never
+# the key of the last answer, so the learner does not get C major every time.
+DEFAULT_KEYS = ("G major", "C major", "D major", "A major", "E major")
+SAD_DEFAULT_KEYS = ("A minor", "E minor", "D minor")
 NEXT_INSTRUCTION = "Predict the next chord in this beginner {genre} chord progression for acoustic guitar."
 CHECKS = ["json schema (Pydantic)", "chord parse (Music21)", "allowed guitar chord dictionary",
           "beginner diatonic profile (Music21)", "Roman numerals (Music21)", "rule-engine checker (theory_facts)"]
@@ -120,7 +126,12 @@ _ASKS_SEVENTHS_RE = re.compile(r"\bsevenths?\b|\b7ths?\b|\b7 chords?\b|\b(?:maj|
 _MOOD_CLAIM_RE = re.compile(r"\b(?:wistful|longing|bright|lively|hopeful|calm|tense|dark|sad|happy|mournful|melanchol\w*|"
                             r"sorrowful|uplifting|cheerful|joyful|moody|nostalgic|gloomy|peaceful|dreamy)\b", re.I)
 _WHOLE_RE = re.compile(r"\b(?:overall|result|combination|effect|together|progression|mood|tends?|come across)\b", re.I)
-_TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape"}
+_TIP_PROBLEMS = {"barre_tip", "capo_tip", "guitar_shape", "off_topic"}
+# Version 2: a sentence about songs, artists, bands or other topics is dropped from the model's answer. FretBot has no
+# facts about songs, so any claim about one cannot be checked.
+_OFF_TOPIC_RE = re.compile(r"\b(?:songs? (?:like|such as|by|called)|famous songs?|hit songs?|artists?|bands?|singers?|"
+                           r"albums?|the beatles|taylor swift|ed sheeran|oasis|wonderwall|let it be|weather|movies?|"
+                           r"video games?|football|basketball|politic\w*)\b", re.I)
 MIN_SENTENCES_LEFT = 2
 
 
@@ -160,7 +171,10 @@ def related_chords(chord):
     picks = [names[i] for i in ((3, 4, 5) if key.endswith("major") else (2, 3, 5))]
     if q == "7":
         picks = [names[0]] + picks[:2]
-    return [c for c in dict.fromkeys(picks) if c != chord and gc.shape(c)][:4]
+    picks = [c for c in dict.fromkeys(picks) if c != chord and gc.shape(c)]
+    if settings.V2:
+        picks = [c for c in picks if chord_library.in_study(c)]
+    return picks[:4]
 
 
 def shapes_of(chords):
@@ -243,6 +257,11 @@ def live_problems(text, prog):
         return {"type": kind, "chord": None, "said": said, "truth": "", "clause": ""}
 
     problems = shape_problems(text, prog)
+    if settings.V2:
+        for name in outside_study(text):
+            problems.append(problem("outside_60_chords", name))
+        if _OFF_TOPIC_RE.search(text):
+            problems.append(problem("off_topic", _OFF_TOPIC_RE.search(text).group(0)))
     if _INTERNAL_NAME_RE.search(text):
         problems.append(problem("internal_name", _INTERNAL_NAME_RE.search(text).group(0)))
     if _THIS_SONG_RE.search(text):
@@ -255,6 +274,13 @@ def live_problems(text, prog):
         if suggests(text, r"\bcapos?\b", _CAPO_FACT_RE):
             problems.append(problem("capo_tip", "capo, with only open chords"))
     return problems
+
+
+def outside_study(text):
+    """The chord names in a text that are not among the study's 60 chords ("Gmaj9", "Ebm7"). The note names of
+    strings ("the low E string") are not chords."""
+    names = tf.CHORD_IN_PROSE_RE.findall(re.sub(r"\b(?:low |high |thick |thin )?[A-G] strings?\b", " ", text))
+    return [n for n in dict.fromkeys(names) if not chord_library.in_study(n)]
 
 
 def suggests(text, word, true_statement=None):
@@ -304,6 +330,50 @@ def spell_frets(frets):
     return " ".join("x" if f < 0 else str(f) for f in frets)
 
 
+FINGER_NAMES = {1: "1st finger (index)", 2: "2nd finger (middle)", 3: "3rd finger (ring)", 4: "4th finger (pinky)"}
+STRING_NAMES = ("6th", "5th", "4th", "3rd", "2nd", "1st")  # the frets go from the thickest string (6th, low E) down
+
+
+def _strings(indexes):
+    names = [STRING_NAMES[i] for i in indexes]
+    return (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]) + \
+        (" string" if len(names) == 1 else " strings")
+
+
+def how_to_play(chord):
+    """"How to play <chord>": numbered steps built from the dictionary shape (no model). The finger numbers come
+    from the chord library's fingering of the 60 chords; a chord without one gets only the string and fret steps."""
+    frets = gc.shape(chord)["frets"]
+    entry = chord_library.chord_entry(chord) if chord_library.in_study(chord) and chord in chord_library.VOCABULARY \
+        else None
+    fingers = entry["fingerNumbers"] if entry else None
+    steps, done = [], set()
+    if entry:
+        for barre in entry["barres"]:
+            covered = range(barre["fromString"], barre["toString"] + 1)
+            what = "all six strings" if len(covered) == 6 else f"the {STRING_NAMES[covered[0]]} to " \
+                f"{STRING_NAMES[covered[-1]]} strings"
+            steps.append(f"Lay your {FINGER_NAMES[barre['finger']]} flat across {what} at fret {barre['fret']} "
+                         "(a barre).")
+            done.update(i for i in covered if frets[i] == barre["fret"] and fingers[i] == barre["finger"])
+        pressed = sorted((i for i in range(6) if frets[i] > 0 and i not in done), key=lambda i: (fingers[i], -i))
+        for i in pressed:
+            steps.append(f"Put your {FINGER_NAMES[fingers[i]]} on the {STRING_NAMES[i]} string, fret {frets[i]}.")
+    else:
+        for i in range(6):
+            if frets[i] > 0:
+                steps.append(f"Press the {STRING_NAMES[i]} string at fret {frets[i]}.")
+    open_strings = [i for i in range(6) if frets[i] == 0]
+    if open_strings:
+        steps.append(f"Let the {_strings(open_strings)} ring open (0).")
+    muted = [i for i in range(6) if frets[i] < 0]
+    if muted:
+        steps.append(f"Don't play the {_strings(muted)} (x).")
+    first = next(i for i in range(6) if frets[i] >= 0)
+    steps.append(f"Strum from the {STRING_NAMES[first]} string down to the 1st string.")
+    return f"How to play {chord}:\n" + "\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1))
+
+
 def lookup_text(chord):
     """The chord's shape in plain words, from the guitar dictionary: correct by construction, no model."""
     s = gc.shape(chord)
@@ -319,6 +389,8 @@ def lookup_text(chord):
              "(x = don't play that string, 0 = play it open, a number = the fret to press)"]
     if chord in gc.FULL_SHAPES:
         parts.append(f"When this feels easy, try the full barre {chord}: {spell_frets(gc.FULL_SHAPES[chord]['frets'])}")
+    if settings.V2:
+        parts.append(how_to_play(chord))
     next_step = "Tip: play one string at a time and check that each note rings clearly."
     related = related_chords(chord)
     if related:
@@ -442,7 +514,10 @@ _OPEN_CLAIM_RE = re.compile(rf"(?<![A-Za-z0-9#/])({tf.CHORD}),? (?:is|are|which 
 # Things a note on a chord list has no facts for: a song, the mood of a progression, a capo tip, and wrong meanings
 # of "barre" or "open chord" (seen in live tests: "a barre is ... a long, flat piece of metal").
 _NOTE_OFF_TOPIC_RES = (("song", re.compile(r"\bsongs?\b", re.I)), ("mood", _MOOD_CLAIM_RE),
-                       ("capo_tip", re.compile(r"\bcapos?\b", re.I)))
+                       ("capo_tip", re.compile(r"\bcapos?\b", re.I)),
+                       # "move C up a fret", "with all fingers on the fretboard": shape moves the facts never give
+                       ("fret_move", re.compile(r"\b(?:up|down) (?:a|one|two|three) frets?\b|\ball (?:of )?(?:your |the )?"
+                                                r"(?:four )?fingers on\b", re.I)))
 _BARRE_MEANING_RE = re.compile(r"\bbarre\b.*\b(?:metal|capo|piece of|bar of|open chord that)\b", re.I)
 _OPEN_MEANING_RE = re.compile(r"\bopen chords?\b,? (?:which|that|means|are chords)", re.I)
 _OPEN_TRUE_RE = re.compile(r"\bopen strings?\b|\bring|\bno fingers?\b|\bwithout (?:a |any )?fingers?\b", re.I)
@@ -538,7 +613,7 @@ def list_note(model, chords, flt, user_text):
     key = flt.get("key")
     rejected, removed, note = [], [], ""
     for _ in range(LIST_NOTE_TRIES):
-        candidate = model.explanation(question, system=TEACHER_PROMPT, max_tokens=LIST_NOTE_MAX_TOKENS).strip()
+        candidate = model.explanation(question, system=teacher_prompt(), max_tokens=LIST_NOTE_MAX_TOKENS).strip()
         if model.error:
             break
         if not candidate or candidate.startswith("{"):
@@ -619,20 +694,132 @@ def do_chord_list(req, model=None, user_text=""):
     return with_list_note(out, model, chords, flt, user_text)
 
 
+# ---- version 2: the model writes a short teacher's note on top of the dictionary's answer --------------------------
+NOTE_INSTRUCTION = ('The learner asked: "{asked}". {what} Write 2 to 4 short sentences as their guitar teacher: '
+                    "answer what they asked, using only the facts given, and end with one practice tip. Name only "
+                    "chords from the facts.{no_numbers}")
+NO_NUMBERS = " Do not write fret or string numbers: FretBot shows the exact shape right after your note."
+_NUMBER_RE = re.compile(r"\d")
+# "every note is open", "all the strings are open": never true for a chord of the list
+_ALL_OPEN_CLAIM_RE = re.compile(r"\b(?:every|all(?: the| of the)?|each)\s+(?:notes?|strings?)\b[^.!?]*\bopen\b", re.I)
+# Claims that need a key: "in this key", "its Roman numeral is ...", "its job in the key"
+_NO_KEY_CLAIM_RE = re.compile(r"\b(?:this|the) key\b|\bin a (?:major|minor) key\b|\broman numerals?\b|\bnumerals? "
+                              r"(?:is|of)\b|\bscale\b|\bhome chord\b|\btonic\b", re.I)
+
+
+def chord_facts(chords):
+    """Each chord's facts from the guitar dictionary, Music21 and chord_levels.py, as the model gets them."""
+    parts = []
+    for c in chords:
+        s = gc.shape(c)
+        notes = ", ".join(dict.fromkeys(p.name.replace("-", "b") for p in m21g.m21_chord(c).pitches))
+        parts.append(f"{c} ({chord_name(c)}): {s['type']} chord, notes {notes}, level {cl.chord_level(c)} "
+                     f"({cl.LABELS[cl.chord_level(c)]})")
+    return "; ".join(parts)
+
+
+def note_problems(text, facts, chords, key, numbers_ok, allowed_topics=()):
+    """Everything wrong in a lookup or concept note: the chord question checks, and the things a note has no facts
+    for (a song, the mood of a chord, a capo tip, a wrong meaning of "barre" or "open chord"), as in a chord list
+    note. allowed_topics: the topics the question itself is about ("capo" for "What is a capo?")."""
+    problems = chord_question_problems(text, facts, chords, key)
+    for kind, pattern in _NOTE_OFF_TOPIC_RES:
+        if kind not in allowed_topics and pattern.search(text):
+            problems.append({"type": kind, "chord": None, "said": pattern.search(text).group(0), "truth": "",
+                             "clause": ""})
+    if _BARRE_MEANING_RE.search(text) or (_OPEN_MEANING_RE.search(text) and not _OPEN_TRUE_RE.search(text)):
+        problems.append({"type": "wrong_meaning", "chord": None, "said": "barre or open chord", "truth": "",
+                         "clause": ""})
+    if _ALL_OPEN_CLAIM_RE.search(text):  # no chord of the list has every string open
+        problems.append({"type": "guitar_shape", "chord": None, "said": _ALL_OPEN_CLAIM_RE.search(text).group(0),
+                         "truth": "", "clause": ""})
+    if not key and "no_key_given" not in allowed_topics and _NO_KEY_CLAIM_RE.search(text):  # no key was given, so "in this key" or "its numeral" is invented
+        problems.append({"type": "no_key_given", "chord": None, "said": _NO_KEY_CLAIM_RE.search(text).group(0),
+                         "truth": "", "clause": ""})
+    if not numbers_ok and _NUMBER_RE.search(text):
+        problems.append({"type": "numbers", "chord": None, "said": _NUMBER_RE.search(text).group(0), "truth": "",
+                         "clause": ""})
+    return problems
+
+
+def teacher_note(model, user_text, what, facts, chords, key=None, numbers_ok=False, allowed_topics=()):
+    """The model's checked answer for a lookup or a concept. Returns (text or "", report).
+    A sentence with a problem is dropped, and at least MIN_SENTENCES_LEFT good ones must stay. MAX_TRIES tries,
+    then "" (the caller shows the fixed text). The note is short (LIST_NOTE_MAX_TOKENS), so it stays quick."""
+    question = {"instruction": NOTE_INSTRUCTION.format(asked=" ".join(user_text.split())[:200], what=what,
+                                                       no_numbers="" if numbers_ok else NO_NUMBERS),
+                "input": f"chord question; chords: {', '.join(chords) or 'none'}; {facts}", "output": ""}
+    rejected, removed, note = [], [], ""
+    for _ in range(ap.MAX_TRIES):
+        candidate = model.explanation(question, system=teacher_prompt(), max_tokens=LIST_NOTE_MAX_TOKENS).strip()
+        if model.error:
+            break
+        if not candidate or candidate.startswith("{"):
+            rejected.append(["no plain-text answer"])
+            continue
+        keep, dropped = [], []
+        for sentence in re.split(r"(?<=[.!?])\s+", candidate):
+            # a sentence copied from the facts (the glossary's meaning) is already shown, so it is not repeated
+            copied = len(sentence) > 20 and (sentence.strip().lower() in facts.lower() or sentence in keep)
+            bad = copied or note_problems(sentence, question["input"], chords, key, numbers_ok, allowed_topics)
+            (dropped if bad else keep).append(sentence)
+        text = " ".join(keep)
+        if len(keep) >= MIN_SENTENCES_LEFT and not note_problems(text, question["input"], chords, key, numbers_ok,
+                                                                  allowed_topics):
+            note, removed = text, dropped
+            break
+        kinds = sorted({p.get("type", p.get("check")) for p in note_problems(
+            candidate, question["input"], chords, key, numbers_ok, allowed_topics)} or {"too short"})
+        rejected.append(kinds)
+        log_rejected_try(kinds, candidate)
+    source = "model" if note else ("model_offline" if model.error else "fallback")
+    report = {"source": source, "model_tries": len(rejected) + bool(note), "rejected": rejected,
+              "checks": ["only the study's 60 chords", "only chords from the facts", "open or barre shape (guitar "
+                         "dictionary)", "live chat checks"] + ([] if numbers_ok else ["no fret numbers"])
+              + (["rule-engine checker (theory_facts)", "Roman numerals (Music21)"] if key else [])}
+    if removed:
+        report["dropped_sentences"] = removed
+    return note, report
+
+
+def with_teacher_note(out, model, user_text, what, facts, chords, key=None):
+    """Version 2: the model's checked note before the dictionary's fixed answer. The shape, the frets and the
+    diagram stay exactly as the dictionary made them. If the note fails the checks, the fixed answer alone is the
+    Safe Default; if the model is offline, the fixed answer is shown as before."""
+    if not settings.V2 or not settings.MODEL_NOTES or model is None:
+        return out
+    note, report = teacher_note(model, user_text, what, facts, chords, key)
+    out["report"] = dict(out["report"], explanation=report)
+    if report["source"] == "model_offline":
+        out["no_model"] = True
+    elif report["source"] == "fallback":
+        out["status"], out["retry_count"] = "safe_default", max(0, len(report["rejected"]) - 1)
+    else:
+        out["retry_count"] = report["model_tries"] - 1
+        out["explanation"] = note
+        out["text"] = f"{note}\n\n{out['text']}"
+    return out
+
+
 def do_lookup(req, model=None, user_text="", **_):
     if req.chord_group == "list":
         return do_chord_list(req, model, user_text)
     if req.chord_group:
         chords = CHORD_GROUPS[req.chord_group][0]
         text = chord_group_text(req.chord_group)
-        return {"status": "ok", "key": None, "explanation": text, "text": text, "progression": chords,
-                "roman_numerals": [], "related": chords[1:], "retry_count": 0,
-                "report": {"source": "chord dictionary", "chord_group": req.chord_group}}
+        out = {"status": "ok", "key": None, "explanation": text, "text": text, "progression": chords,
+               "roman_numerals": [], "related": chords[1:], "retry_count": 0,
+               "report": {"source": "chord dictionary", "chord_group": req.chord_group}}
+        what = f"FretBot shows them these {CHORD_GROUPS[req.chord_group][1]}."
+        return with_teacher_note(out, model, user_text, what, chord_facts(chords), chords)
     chord = req.chords[0]
     text = lookup_text(chord)
-    return {"status": "ok", "key": None, "explanation": text, "text": text, "progression": [chord],
-            "roman_numerals": [], "related": related_chords(chord), "retry_count": 0,
-            "report": {"source": "chord dictionary"}}
+    related = related_chords(chord)
+    out = {"status": "ok", "key": None, "explanation": text, "text": text, "progression": [chord],
+           "roman_numerals": [], "related": related, "retry_count": 0, "report": {"source": "chord dictionary"}}
+    what = f"FretBot shows them how to play {chord} on the fretboard."
+    facts = chord_facts([chord]) + (f"; chords that go well with it: {', '.join(related)}" if related else "")
+    return with_teacher_note(out, model, user_text, what, facts, [chord] + related)
 
 
 def build_around(key, required):
@@ -672,6 +859,8 @@ def generate_around(req, model, user_text, **rest):
     for _ in range(ap.MAX_TRIES):
         candidate = ap.read_progression(model.progression(question, ap.progression_prefix(key)))
         why = ap.check_progression(candidate, key)
+        if not why and settings.V2 and not all(chord_library.in_study(c) for c in candidate):
+            why = "outside_60_chords"
         if not why and not set(required) <= set(candidate):
             why = f"missing {ap._join([c for c in required if c not in candidate])}"
         if not why:
@@ -720,6 +909,95 @@ def simplify_written_chords(text, originals):
     return " " + json.dumps(plain_chords(prog)) + "]".join(text.split("]")[1:])
 
 
+def only_study_chords(text):
+    """Version 2: a written progression with a chord outside the study's 60 comes back empty, so the pipeline's
+    check rejects it and the model tries again (then the Safe Default)."""
+    prog = ap.read_progression(text)
+    if settings.V2 and prog and not all(chord_library.in_study(c) for c in prog):
+        log.info("rejected try ['outside_60_chords']: %s", prog)
+        return ""
+    return text
+
+
+def only_open_chords(text, last_prog):
+    """"Make it easier": a written progression with a barre chord, or the same chords as before, comes back empty,
+    so the pipeline's check rejects it and the model tries again (then the Safe Default)."""
+    prog = ap.read_progression(text)
+    if prog and (any(gc.shape(c) is None or gc.shape(c)["type"] != "open" for c in prog) or prog == last_prog):
+        log.info("rejected try ['not_easier']: %s", prog)
+        return ""
+    return text
+
+
+def all_open(prog):
+    return all(gc.shape(c) and gc.shape(c)["type"] == "open" for c in prog)
+
+
+# ---- open chords only (version 2): beginner, easy and sad progressions, and "Make it easier" ----------------------
+OPEN_ONLY = contextvars.ContextVar("open_only", default=False)
+_BEGINNER_ASK_RE = re.compile(r"\b(?:beginners?|easy|easier|easiest|simple|simpler|basic|starter)\b", re.I)
+OPEN_ORDER = {"major": ("I", "IV", "V", "vi", "ii", "iii"), "minor": ("i", "III", "VII", "VI", "iv", "v")}
+_paper_fallback = ap.fallback_progression
+
+
+def wants_open_chords(req, user_text):
+    """Version 2: a beginner, easy or sad progression, or "Make it easier", uses only open chords."""
+    if not settings.V2:
+        return False
+    sad = bool(req.mood and MOOD_WORDS[req.mood] == "sad")
+    return bool(req.easier or sad or _BEGINNER_ASK_RE.search(user_text))
+
+
+def open_fallback(key):
+    """The paper's Safe Default progression of the key with only open chords: its barre chords are left out, and other
+    open chords of the key are added until it has 3 different chords (D - A - Bm - G -> D - A - G). None if the key
+    does not have 3 open chords."""
+    prog = [c for c in _paper_fallback(key) if all_open([c])]
+    names = {tf.chord_numeral(c, key): c for c in tf.key_chord_names(key, tf.KEY_CHORDS)}
+    for numeral in OPEN_ORDER[key.split()[1]]:
+        chord = names.get(numeral)
+        if len(set(prog)) >= ap.MIN_DISTINCT:
+            break
+        if chord and chord not in prog and all_open([chord]) and chord_library.in_study(chord):
+            prog.append(chord)
+    home = tf.key_chord_names(key, tf.KEY_CHORDS)[0]  # a key whose home chord is a barre chord (F, Bm) does not count
+    return prog if home in prog and len(set(prog)) >= ap.MIN_DISTINCT else None
+
+
+def fallback_progression(key):
+    """The pipeline's Safe Default progression. It is the paper's, except while an open-chords-only answer is being
+    made (OPEN_ONLY), when it leaves out the barre chords."""
+    if OPEN_ONLY.get():
+        return open_fallback(key) or _paper_fallback(key)
+    return _paper_fallback(key)
+
+
+ap.fallback_progression = fallback_progression  # answer_questions (paper code, unchanged) looks it up here
+
+
+def open_key(key):
+    """The key for an open-chords-only progression: the same key when it has 3 open chords, otherwise the easy key
+    of the same mode that has them and shares the most chords (E major -> A major, B minor -> E minor)."""
+    if open_fallback(key):
+        return key
+    minor = key.endswith("minor")
+    choices = [k for k in (SAD_DEFAULT_KEYS if minor else DEFAULT_KEYS) if open_fallback(k)]
+    old = set(tf.key_chord_names(key, tf.KEY_CHORDS))
+    return max(choices, key=lambda k: len(old & set(tf.key_chord_names(k, tf.KEY_CHORDS))))
+
+
+def easy_mood_key(key, sad):
+    """The key for "make it sadder" (or "happier"): the relative key when its chords are easy open chords, otherwise
+    the easy key (SAD_DEFAULT_KEYS or DEFAULT_KEYS) that shares the most chords with the old key. E major -> A minor,
+    not C# minor, whose chords are all barre chords."""
+    choices = SAD_DEFAULT_KEYS if sad else DEFAULT_KEYS
+    relative = related_key(key)
+    if relative in choices:
+        return relative
+    old = set(tf.key_chord_names(key, tf.KEY_CHORDS))
+    return max(choices, key=lambda k: len(old & set(tf.key_chord_names(k, tf.KEY_CHORDS))))
+
+
 def related_key(key):
     """The relative key from the theory code: E minor for G major, G major for E minor."""
     chords = tf.key_chord_names(key, tf.KEY_CHORDS)
@@ -762,7 +1040,7 @@ def use_asked_mood(req, key, prog, text, report):
     return text, f"\n\n{sentence}"
 
 
-def do_generation(req, model, memory_records, user_text, **rest):
+def do_generation(req, model, memory_records, user_text, last=None, **rest):
     if req.must_include:
         return generate_around(req, model, user_text, memory_records=memory_records, **rest)
     key, note = req.key, ""
@@ -772,9 +1050,30 @@ def do_generation(req, model, memory_records, user_text, **rest):
             if k:
                 key, req.key_source = k, "memory"
                 break
-    if not key:  # a sad request should not start in a bright key
+    if not key and not settings.V2:  # the evaluated version: C major, or A minor for a sad request
         key = "A minor" if req.mood and MOOD_WORDS[req.mood] == "sad" else "C major"
         req.key_source = "default"
+    if not key:  # no key named: pick one of the easy beginner keys, so the answer is not always C major
+        sad = req.mood and MOOD_WORDS[req.mood] == "sad"  # a sad request should not start in a bright key
+        last_key = (last or {}).get("key")
+        choices = [k for k in (SAD_DEFAULT_KEYS if sad else DEFAULT_KEYS) if k != last_key]
+        key = random.choice(choices)
+        req.key_source = "default"
+    elif req.mood and req.key_source == "session" and (MOOD_WORDS[req.mood] == "sad") != key.endswith("minor"):
+        # "Make it sadder" after a progression in G major: a minor key with easy open chords (E minor here)
+        old_key, key = key, easy_mood_key(key, MOOD_WORDS[req.mood] == "sad")
+        note = f"\n\nYou asked for a {'sadder' if key.endswith('minor') else 'brighter'} sound, so I moved from {old_key} " \
+               f"to {key}, a {'minor' if key.endswith('minor') else 'major'} key with easy open chords."
+    open_only = wants_open_chords(req, user_text)
+    if open_only:  # beginner, easy, sad or "make it easier": only open chords (checked in write_progressions)
+        why = "an easier one" if req.easier else "a sad progression for a beginner" if req.mood and \
+            MOOD_WORDS[req.mood] == "sad" else "a beginner progression"
+        if key != open_key(key):
+            old_key, key = key, open_key(key)
+            note += f"\n\nYou asked for {why}, so I moved from {old_key} to {key}, where every chord is an open chord."
+        elif req.easier:
+            note = "\n\nYou asked for an easier one, so this progression uses only open chords."
+    last_prog = list((last or {}).get("progression") or []) if req.easier else []
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
     keep_sevenths, originals = bool(_ASKS_SEVENTHS_RE.search(user_text)), []
     if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
@@ -782,14 +1081,16 @@ def do_generation(req, model, memory_records, user_text, **rest):
 
     def write_progressions(questions, prefixes, attempt):
         texts = [model.progression(q, p) for q, p in zip(questions, prefixes)]
-        return texts if keep_sevenths else [simplify_written_chords(t, originals) for t in texts]
+        texts = texts if keep_sevenths else [simplify_written_chords(t, originals) for t in texts]
+        texts = [only_study_chords(t) for t in texts]
+        return [only_open_chords(t, last_prog) for t in texts] if open_only else texts
 
     def write_explanations(questions, attempt):
         # the teacher answers the learner's own message; the checker still reads the question's facts. A wrong shape
         # claim comes back empty, so answer_questions (the paper's code, unchanged) rejects it and tries again.
         texts = []
         for q in questions:
-            text = model.explanation(dict(q, instruction=user_text), system=TEACHER_PROMPT)
+            text = model.explanation(dict(q, instruction=user_text), system=teacher_prompt())
             chords = tf.extract_progression_chords(q["input"])
             text, dropped = drop_wrong_tips(text, q["input"], key, chords)
             dropped_sentences.extend(dropped)
@@ -801,9 +1102,15 @@ def do_generation(req, model, memory_records, user_text, **rest):
         return texts
 
     shape_rejected, dropped_sentences = [], []
-    res = ap.answer_questions([item], write_progressions, write_explanations)[0]
+    token = OPEN_ONLY.set(open_only)  # the Safe Default of this answer is open chords only too
+    try:
+        res = ap.answer_questions([item], write_progressions, write_explanations)[0]
+    finally:
+        OPEN_ONLY.reset(token)
     answer = json.loads(res["answer"])
     report = dict(answer["validation_report"], final_errors=res["final_errors"], schema_errors=res["schema_errors"])
+    if open_only:
+        report["open_chords_only"] = True
     if dropped_sentences:
         report["dropped_sentences"] = dropped_sentences
     if shape_rejected:
@@ -831,7 +1138,7 @@ def explain(model, key, prog, instruction):
                 "output": ""}
     rejected, text, removed = [], None, []
     for _ in range(ap.MAX_TRIES):
-        candidate, dropped = drop_wrong_tips(model.explanation(question, system=TEACHER_PROMPT), question["input"], key,
+        candidate, dropped = drop_wrong_tips(model.explanation(question, system=teacher_prompt()), question["input"], key,
                                              prog)
         removed += dropped
         errors = all_problems(candidate, question["input"], key, prog)
@@ -945,7 +1252,41 @@ def concept_in_key(ids, key):
     return " ".join(parts)
 
 
-def do_concept(req, user_text="", **_):
+def do_concept(req, user_text="", model=None, **_):
+    out = fixed_concept(req, user_text)
+    if not settings.V2 or not settings.MODEL_NOTES or model is None:
+        return out  # the glossary's or the dictionary's fixed answer, no model (the default)
+    if req.subject and not req.concepts:  # "What is a G chord?": a note on top of the dictionary's facts
+        chords = [req.subject] + out["related"]
+        facts = chord_facts([req.subject]) + (f"; chords that go well with it: {', '.join(out['related'])}"
+                                             if out["related"] else "")
+        out = with_teacher_note(out, model, user_text, f"FretBot shows them {req.subject} on the fretboard.", facts,
+                                chords)
+        out["explanation"] = out["text"]  # the chat shows "explanation" for a concept: the note and the chord's facts
+        return out
+    # a music word: the glossary's meaning first (checked by hand, the same in every answer), then the model's short
+    # teacher note about it, checked like a lookup note. If the note fails, the glossary's answer alone is the Safe
+    # Default.
+    chords = [c for c in dict.fromkeys(tf.CHORD_IN_PROSE_RE.findall(out["explanation"])) if gc.shape(c)]
+    facts = f"the meaning, from FretBot's glossary: {out['explanation']}"
+    what = "FretBot has already given them the meaning below, so add a short teacher's note about it."
+    # the mood words belong to "major and minor"; a capo tip belongs to "capo"
+    allowed = tuple(t for t, ids in (("mood", ("major_minor", "relative")), ("capo_tip", ("capo",)))
+                    if set(ids) & set(out.get("concept") or [])) + ("no_key_given",)  # a music word may name keys
+    note, report = teacher_note(model, user_text, what, facts, chords, req.key, numbers_ok=True,
+                                allowed_topics=allowed)
+    out["report"] = dict(out["report"], explanation=report)
+    if note:
+        out["note"] = f"\n\n{note}"  # compose_text puts it after the glossary's meaning
+        out["retry_count"] = report["model_tries"] - 1
+    elif report["source"] == "model_offline":
+        out["no_model"] = True
+    else:
+        out["status"], out["retry_count"] = "safe_default", max(0, len(report["rejected"]) - 1)
+    return out
+
+
+def fixed_concept(req, user_text=""):
     """"What does home mean?": the term's fixed glossary answer, no model. A follow-up that asks what it does gets the
     role alone, and one that names a key gets the term in that key. "What is a G chord?" comes from the dictionary and
     Music21."""
@@ -985,6 +1326,8 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
     why = None
     if not tf.CHORD_PARTS_RE.match(pred):
         why = "no readable chord"
+    elif settings.V2 and not chord_library.in_study(pred):
+        why = "outside_60_chords"
     else:
         problems = m21g.check_progression([pred], key)
         why = problems[0]["check"] if problems else None
@@ -1040,7 +1383,223 @@ def guess_questions(text, req):
     return list(dict.fromkeys(guesses + list(DEFAULT_GUESSES)))[:MAX_GUESSES]
 
 
-def do_help(req, user_text="", **_):
+CHORD_QUESTION_START_CHORDS = ["Em", "Am", "C", "G", "D"]  # the facts when the learner names no chord
+CHORD_QUESTION_INSTRUCTION = ("{asked}\n\nAnswer the learner's guitar question as FretBot. If you name a chord, use only "
+                              "the chords in the facts.")
+
+
+def chord_question_facts(req, last):
+    """The facts the model gets for a general chord question: the chords of the last answer (or of the message), with
+    their shape and level from the dictionary, and the key of the last answer. All of it is computed, not written by
+    the model."""
+    chords = list(req.chords)
+    key = None
+    if last and last.get("progression"):
+        chords = chords or list(last["progression"])
+        key = last.get("key")
+    elif last and last.get("chord"):
+        chords = chords or [last["chord"]]
+    chords = [c for c in dict.fromkeys(chords) if gc.shape(c)] or list(CHORD_QUESTION_START_CHORDS)
+    parts = [f"{c}: {gc.shape(c)['type']} chord, level {cl.chord_level(c)}, frets {spell_frets(gc.shape(c)['frets'])}"
+             for c in chords[:8]]
+    facts = f"chord question; chords: {', '.join(chords)}; " + "; ".join(parts) + f"; {SHAPE_FACTS}"
+    if key:
+        facts += "; " + tf.add_facts(f"key: {key}; progression: {' - '.join(chords)}")
+    return facts, chords, key
+
+
+def chord_question_problems(text, facts, chords, key):
+    """Everything wrong in the model's answer to a general chord question: a chord outside the study's 60 chords, a
+    chord that is not in the facts, a wrong open or barre claim, the live chat checks, and with a key the paper's
+    checker and Music21."""
+    given = {same_chord_name(c) for c in chords}
+    roots = {re.match(r"[A-G][#b]?", c).group(0) for c in chords} | {"A"}
+    problems = []
+    for name in dict.fromkeys(tf.CHORD_IN_PROSE_RE.findall(_STRING_NAME_RE.sub(" ", text))):
+        if name in roots:
+            continue
+        if not chord_library.in_study(name):
+            continue  # live_problems names it (outside_60_chords)
+        if same_chord_name(name) not in given:
+            problems.append({"type": "chord_not_in_facts", "chord": name, "said": "named", "truth": "", "clause": ""})
+    problems += live_problems(text, chords)
+    if key:
+        problems += ap.explanation_problems(text, facts, key)
+    return problems
+
+
+def do_chord_question(req, model, user_text, last=None):
+    """A guitar question that no fixed answer fits ("How do I switch chords faster?", "can you show me an easier
+    version?"). The model answers as FretBot's teacher with the computed facts, checked sentence by sentence like a
+    lookup note (teacher_note); MAX_TRIES tries, and the Safe Default is the old fixed reply with example questions."""
+    facts, chords, key = chord_question_facts(req, last)
+    facts = facts.split("; ", 2)[2]  # teacher_note adds the "chord question; chords: ..." start itself
+    note, report = teacher_note(model, user_text, "Answer their guitar question.", facts, chords, key)
+    report = dict(report, route="chord_question")
+    if note:
+        return {"status": "ok", "key": key, "explanation": note, "text": note, "progression": [], "roman_numerals": [],
+                "related": [], "retry_count": report["model_tries"] - 1, "report": {"explanation": report}}
+    out = dict(fixed_reply(NOT_SURE_TEXT, {"explanation": report, "topic": "not_sure"}),
+               suggestions=guess_questions(user_text, req))
+    if report["source"] == "model_offline":
+        out["no_model"] = True
+    else:
+        out["status"], out["retry_count"] = "safe_default", max(0, len(report["rejected"]) - 1)
+    return out
+
+
+# ---- version 2 teacher advice -------------------------------------------------------------------------------------
+# The program works out the facts (from the dictionary, the levels and the rule engine); the model explains them as
+# the teacher, checked by teacher_note. If every try fails, the Safe Default is the program's own fact sentence.
+
+ADVICE_WHAT = {
+    "easier_chord": "The chord is hard for them. Suggest the easier chords in the facts, say they do a similar job "
+                    "because they share notes, and say which one to try first.",
+    "switch": "They want to change between the two chords faster. Use the facts about which fingers stay or move.",
+    "learn_first": "They want to know which chords of the key to learn first. Follow the order in the facts and say "
+                   "why the first ones are easier.",
+    "why_chord": "Explain why the chord sounds the way it does in the key, using its job in the key from the facts.",
+}
+NEED_KEY_TEXT = ("Which key or progression do you mean? Tell me the key, like \"What is the job of the V chord in "
+                 "G major?\", or ask me for a progression first and then ask about it.")
+SOUND_FACTS = {"": "major chords sound bright and happy", "m": "minor chords sound softer and a little sad",
+               "7": "seventh chords sound a bit bluesy and want to move on",
+               "m7": "minor seventh chords sound soft and smooth", "maj7": "major seventh chords sound dreamy and gentle"}
+
+
+def chord_pitches(chord):
+    return {NOTE_NUMBERS[p.name.replace("-", "b")] for p in m21g.m21_chord(chord).pitches}
+
+
+NOTE_NUMBERS = chord_library.NOTE_NUMBER
+
+
+def note_names(chord):
+    return list(dict.fromkeys(p.name.replace("-", "b") for p in m21g.m21_chord(chord).pitches))
+
+
+def easier_chords(chord, key=None, limit=3):
+    """Chords of the 60 that are easier (a lower level, or open when the chord is a barre chord) and share at least 2 notes with the chord, so they can do a
+    similar job. With a key, only chords of that key. Most shared notes first, then the easiest."""
+    level, pitches = cl.chord_level(chord), chord_pitches(chord)
+    hard_shape = gc.shape(chord)["type"] != "open"  # a barre chord: an open chord of the same level is easier too
+    in_key = set(tf.key_chord_names(key, tf.KEY_CHORDS)) if key else None
+    found = []
+    for c in chord_library.VOCABULARY:
+        easier = cl.chord_level(c) < level or (hard_shape and gc.shape(c)["type"] == "open")
+        if c == chord or not easier or "/" in c:
+            continue
+        if in_key is not None and c not in in_key:
+            continue
+        shared = len(pitches & chord_pitches(c))
+        if shared >= 2:
+            same_root = chord_root(c) == chord_root(chord) and shared >= 3  # Bm7 for Bm, not B7
+            # the same root first (Bm -> Bm7), then plain chords before 7th chords, then the most shared notes
+            plain = (tf.CHORD_PARTS_RE.match(c).group(2) or "") in ("", "m")
+            found.append((not same_root, not plain, -shared, cl.chord_level(c), c))
+    return [f[-1] for f in sorted(found)[:limit]]
+
+
+def chord_root(chord):
+    return re.match(r"[A-G][#b]?", chord).group(0)
+
+
+def shape_words(chord):
+    s = gc.shape(chord)
+    return f"{chord} ({s['type']} chord, level {cl.chord_level(chord)}, frets {spell_frets(s['frets'])})"
+
+
+def finger_moves(a, b):
+    """(fingers that stay, sentence) for changing from chord a to chord b, from the chord library's fingering."""
+    fa, fb = chord_library.chord_entry(a), chord_library.chord_entry(b)
+    stay = [i for i in range(6) if fa["fingers"][i] > 0 and fa["fingers"][i] == fb["fingers"][i]
+            and fa["fingerNumbers"][i] == fb["fingerNumbers"][i]]
+    if stay:
+        words = "; ".join(f"your {FINGER_NAMES[fa['fingerNumbers'][i]]} stays on the {STRING_NAMES[i]} string, fret "
+                          f"{fa['fingers'][i]}" for i in stay)
+        return stay, f"From {a} to {b}, {words}. Keep it pressed down and move only the other fingers."
+    return stay, (f"From {a} to {b}, no finger stays in the same place, so lift all your fingers together and put "
+                  f"them down as one shape.")
+
+
+def advice_facts(req, last):
+    """(facts, chords for the check, key, the program's own fact text) for one kind of teacher advice."""
+    key = req.key or (last or {}).get("key")
+    if req.advice == "easier_chord":
+        chord = req.chords[0]
+        options = easier_chords(chord, key) or easier_chords(chord)
+        chords = [chord] + options
+        if options:
+            fixed = (f"{chord} is a level {cl.chord_level(chord)} chord. Easier chords that share notes with it: "
+                     + "; ".join(f"{c} (shares {ap._join(sorted(set(note_names(c)) & set(note_names(chord))))})"
+                                 for c in options) + f". Try {options[0]} first.")
+        else:
+            fixed = f"{chord} is already one of the easiest chords in my list, so keep practising it slowly."
+        facts = f"hard chord: {shape_words(chord)}; easier chords with shared notes: " + \
+            "; ".join(f"{shape_words(c)}, notes {', '.join(note_names(c))}" for c in options)
+        # the key goes to the checks only when every chord is in it
+        check_key = key if key and all(c in tf.key_chord_names(key, tf.KEY_CHORDS) for c in chords) else None
+        return facts, chords, check_key, fixed
+    if req.advice == "switch":
+        a, b = req.chords[:2]
+        _, moves = finger_moves(a, b)
+        facts = f"from {shape_words(a)}; to {shape_words(b)}; {moves}"
+        fixed = f"{moves} Practise the change slowly, 10 times in a row, then speed up."
+        return facts, [a, b], None, fixed
+    if req.advice == "learn_first":
+        chords = [c for c in tf.key_chord_names(key, tf.KEY_CHORDS) if chord_library.in_study(c)]
+        chords.sort(key=lambda c: (cl.chord_level(c), gc.shape(c)["type"] != "open"))
+        order = ", ".join(f"{c} (level {cl.chord_level(c)}, {gc.shape(c)['type']})" for c in chords)
+        facts = f"the chords of {key} from easiest to hardest: {order}; " + \
+            tf.add_facts(f"key: {key}; progression: {' - '.join(chords)}")
+        fixed = f"Learn the chords of {key} in this order, from easiest to hardest: {ap._join(chords)}."
+        return facts, chords, key, fixed
+    chord = req.chords[0]  # why_chord
+    q = tf.CHORD_PARTS_RE.match(chord).group(2) or ""
+    facts = tf.add_facts(f"key: {key}; progression: {chord}") + f"; {chord} is a {chord_name(chord)} chord, made of " \
+        f"{ap._join(note_names(chord))}; {SOUND_FACTS[q]}"
+    numeral = m21g.roman_numerals([chord], key)[0] if chord in tf.key_chord_names(key, tf.KEY_CHORDS) else None
+    fixed = f"In {key}, {chord} is the {numeral} chord. {SOUND_FACTS[q].capitalize()}." if numeral else \
+        f"{chord} is not one of the chords of {key}. {SOUND_FACTS[q].capitalize()}."
+    return facts, [chord], key, fixed
+
+
+def do_advice(req, model, user_text, last=None):
+    """Version 2 teacher advice ("Bm is too hard", "How do I switch from G to C faster?", "Which chords in G major
+    should I learn first?", "Why does Em sound sad in G major?"): the model explains the computed facts, checked by
+    teacher_note. The program's fact sentence always comes after, so the answer is never wrong about the chords."""
+    if req.advice == "need_key":
+        return fixed_reply(NEED_KEY_TEXT, {"source": "fixed text", "advice": "need_key"})
+    facts, chords, key, fixed = advice_facts(req, last)
+    note, report = teacher_note(model, user_text, ADVICE_WHAT[req.advice], facts, chords, key)
+    report = dict(report, route="advice", advice=req.advice)
+    show = chords[1:] if req.advice == "easier_chord" and len(chords) > 1 else chords
+    text = f"{note}\n\n{fixed}" if note else fixed
+    out = {"status": "ok" if note else "safe_default", "key": key, "explanation": text, "text": text,
+           "progression": show, "roman_numerals": [], "related": show[1:], "retry_count": report["model_tries"] - 1,
+           "report": {"explanation": report}}
+    if not note and report["source"] == "model_offline":
+        out["status"], out["no_model"] = "ok", True
+    elif not note:
+        out["retry_count"] = max(0, len(report["rejected"]) - 1)
+    return out
+
+
+def outside_list_reply(chord):
+    """Version 2: a chord outside the study's 60 chords gets a short fixed reply and the nearest chord of the list,
+    shown on the fretboard. No model."""
+    near = chord_library.nearest_study_chord(chord)
+    report = {"source": "fixed text", "outside_60_chords": chord, "nearest": near}
+    if not near:
+        return fixed_reply(f"{chord} isn't in my beginner list of 60 chords, so I can't teach it yet. Ask me "
+                           "\"Show me all the chords\" to see the chords I can show you.", report)
+    text = (f"{chord} isn't in my beginner list of 60 chords. The closest chord in the list is {near}, so let's use "
+            f"that one. It's on the fretboard now. Ask me \"Show me {near}\" to see how to play it.")
+    return dict(fixed_reply(text, report), progression=[near], related=related_chords(near),
+                suggestions=[f"Show me {near}"])
+
+
+def do_help(req, user_text="", model=None, last=None, **_):
     """A greeting or a guitar message with no task: a fixed welcome, no model. A chord outside the beginner dictionary
     ("Cadd9") gets the simple chord on the same root instead."""
     if req.topic == "start":
@@ -1052,9 +1611,16 @@ def do_help(req, user_text="", **_):
         text = (f"I don't know \"{req.term}\" yet, and I don't want to guess. Here are some words I can explain: "
                 f"{ap._join(known)}. Try asking \"What is a {known[0]}?\"")
         return fixed_reply(text, {"source": "fixed text", "topic": "unknown_term"})
+    if req.unsupported and settings.V2:
+        return outside_list_reply(req.unsupported[0])
+    if req.advice and settings.V2 and model is not None:
+        return do_advice(req, model, user_text, last)
     if not req.unsupported:
         if is_pure_greeting(user_text):
             return fixed_reply(WELCOME_TEXT, {"source": "fixed text"})
+        # a mistyped word ("chrod") gets the "Did you mean" buttons: the guess is surer than the model's answer
+        if settings.V2 and model is not None and not misspelled_music_words(user_text):
+            return do_chord_question(req, model, user_text, last)
         guesses = guess_questions(user_text, req)
         return dict(fixed_reply(NOT_SURE_TEXT, {"source": "fixed text", "topic": "not_sure"}), suggestions=guesses)
     chord = req.unsupported[0]
@@ -1074,7 +1640,27 @@ def famous_pattern(nums):
     return FAMOUS_PATTERNS.get(tuple(re.sub(r"(maj7|7)$", "", n) for n in nums))
 
 
+# Version 2: the same first lines in a calmer, professional teacher's tone (no "Nice choice!" or "Great idea!").
+V2_OPENINGS = (("Nice choice! ", ""), ("Good thinking! ", ""), ("Great idea! ", ""),
+               ("Good question! Let's keep it simple.", "Here is a simple explanation."),
+               ("Good question! Let's see what", "Let's look at what"))
+
+
 def opening(intent, out, req):
+    """FretBot's first line, written by the program, in the tone of the running version."""
+    line = opening_line(intent, out, req)
+    if settings.V2:
+        for old, new in V2_OPENINGS:
+            line = line.replace(old, new)
+        if intent == "progression_generation" and line.startswith("Here's a good one to start with in "):
+            line = f"Here is a beginner progression in {out['key']}."
+        if intent == "next_chord":
+            line = f"After {' – '.join((out.get('progression') or [])[:-1])}, a good next chord is {out['progression'][-1]}."
+        line = line[:1].upper() + line[1:]
+    return line
+
+
+def opening_line(intent, out, req):
     """FretBot's first line, written by the program: it reacts to what was asked, using only computed facts."""
     prog = out.get("progression") or []
     arrow = " – ".join(prog)
@@ -1185,10 +1771,15 @@ def answer(body, engine, memory, on_event=None):
         req.intent = "help"
     if req.intent == "progression_explanation" and len(req.chords) < 2 and req.explanation_type != "numeral":
         req.intent = "chord_lookup" if req.chords else "help"
+    if settings.V2 and req.intent not in ("out_of_scope", "learner_note"):
+        named = req.chords + req.must_include + ([req.subject] if req.subject else [])
+        outside = [c for c in named if not chord_library.in_study(c)]
+        if outside:  # "Show me Ebm7": not in the 60, so the nearest chord of the list instead
+            req.intent, req.unsupported, req.chords = "help", outside, []
     model = Guarded(engine, context, on_event)
     t = time.perf_counter()
     out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved,
-                               user_text=body.user_prompt)
+                               user_text=body.user_prompt, last=last)
     model_ms = (time.perf_counter() - t) * 1000
 
     intent = out.get("intent", req.intent)

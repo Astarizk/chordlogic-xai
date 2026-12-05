@@ -11,6 +11,8 @@ The frets come from the guitar dictionary (model_code/guitar_chords.py), the sam
 the level from chord_levels.py. Only the finger numbers are added here.
 """
 
+import re
+
 import settings  # noqa: F401  (puts model_code/ on the import path first)
 
 import chord_levels as cl
@@ -50,6 +52,60 @@ A_SHAPE_FINGERS = {"": (0, 1, 2, 3, 4, 1), "m": (0, 1, 3, 4, 2, 1), "7": (0, 1, 
 
 QUALITY_WORDS = {"": ("Major", "major"), "m": ("Minor", "minor"), "7": ("Dominant 7th", "7th"),
                  "m7": ("Minor 7th", "min7"), "maj7": ("Major 7th", "maj7")}
+
+
+# ---- the study's 60 chords, matched by sound ----------------------------------------------------------------------
+# Bb and A# are the same chord with two names, so both count as in the list. The guitar dictionary has 93 names
+# (it also has Ebm7, Abmaj7 ...); version 2 (settings.V2) only answers with the 60 below.
+NOTE_NUMBER = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "Fb": 4, "E#": 5, "F": 5, "F#": 6, "Gb": 6,
+               "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11, "B#": 0}
+_CHORD_RE = re.compile(r"^([A-G][#b]?)(maj7|m7|m|7)?(?:/([A-G][#b]?))?$")
+_ANY_CHORD_RE = re.compile(r"^([A-G][#b]?)(.*?)(?:/([A-G][#b]?))?$")
+
+
+def chord_sound(chord):
+    """(root, quality, bass) as numbers, the same for both names of one chord: "Bb" and "A#" give (10, "", None).
+    None for a name that is not a plain chord of the dictionary's five qualities."""
+    m = _CHORD_RE.match(chord or "")
+    if not m:
+        return None
+    root, q, bass = m.groups()
+    return NOTE_NUMBER[root], q or "", NOTE_NUMBER[bass] if bass else None
+
+
+STUDY_SOUNDS = {chord_sound(c): c for c in VOCABULARY}
+
+
+def in_study(chord):
+    """True if the chord is one of the study's 60 chords (by sound, so A#, Bb, Db and C# all count)."""
+    return chord_sound(chord) in STUDY_SOUNDS
+
+
+def study_name(chord):
+    """The chord's name in the list of 60 ("Bb" -> "A#"), or None if it is not in the list."""
+    return STUDY_SOUNDS.get(chord_sound(chord))
+
+
+def nearest_study_chord(chord):
+    """The closest of the 60 chords to a chord outside the list: the same root, with the nearest quality.
+    Gmaj9 -> Gmaj7, Abmaj7 -> G# (no Abmaj7 in the list), Ebm7 -> D#m, Csus4 -> C, Bdim -> Bm."""
+    m = _ANY_CHORD_RE.match(chord or "")
+    if not m:
+        return None
+    root, rest = m.group(1), m.group(2).lower()
+    if rest.startswith("maj"):
+        tries = ["maj7", ""]
+    elif rest.startswith("m") or rest.startswith("dim") or rest.startswith("min"):
+        tries = ["m7", "m"] if any(d in rest for d in ("7", "9", "11", "13")) else ["m"]
+    elif any(d in rest for d in ("7", "9", "11", "13")) and not rest.startswith(("add", "sus", "6")):
+        tries = ["7", ""]
+    else:
+        tries = [""]
+    for q in tries:
+        name = study_name(root + q)
+        if name:
+            return name
+    return None
 
 
 def chord_entry(chord):
