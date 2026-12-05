@@ -974,12 +974,6 @@ def not_the_same(text, last_prog):
     return text
 
 
-def keeps_sharp_or_flat(key, user_text):
-    """Version 2: True when a mood follow-up should stay near a sharp or flat key the learner chose (G# major, Bb major,
-    C# minor). The learner did not ask for easy chords, so FretBot does not jump to an easy key."""
-    return bool(key) and key.split()[0][1:] in ("#", "b") and not _BEGINNER_ASK_RE.search(user_text)
-
-
 def all_open(prog):
     return all(gc.shape(c) and gc.shape(c)["type"] == "open" for c in prog)
 
@@ -1110,23 +1104,13 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
         choices = [k for k in (SAD_DEFAULT_KEYS if sad else DEFAULT_KEYS) if k != last_key]
         key = random.choice(choices)
         req.key_source = "default"
-    elif req.mood and req.key_source == "session" and (MOOD_WORDS[req.mood] == "sad") != key.endswith("minor") \
-            and settings.V2 and keeps_sharp_or_flat(key, user_text):
-        # "Make it sadder" after G# major: the learner chose a sharp key, so it stays close: its relative minor
-        # (F minor), with the chords of that key, not a jump to an easy key like A minor
-        old_key, key = key, related_key(key)
-        mode = "minor" if key.endswith("minor") else "major"
-        note = f"\n\nYou asked for a {'sadder' if mode == 'minor' else 'brighter'} sound, so I moved from {old_key} to " \
-               f"its relative {mode} key, {key}. It uses the same notes as {old_key}."
     elif req.mood and req.key_source == "session" and (MOOD_WORDS[req.mood] == "sad") != key.endswith("minor"):
-        # "Make it sadder" after a progression in G major: a minor key with easy open chords (E minor here)
+        # "Make it sadder" after a progression in G major: a minor key with easy open chords (E minor here). After a
+        # sharp or flat key such as G# major it is an open-chord key too (A minor), and the answer names it.
         old_key, key = key, easy_mood_key(key, MOOD_WORDS[req.mood] == "sad")
         note = f"\n\nYou asked for a {'sadder' if key.endswith('minor') else 'brighter'} sound, so I moved from {old_key} " \
                f"to {key}, a {'minor' if key.endswith('minor') else 'major'} key with easy open chords."
     open_only = wants_open_chords(req, user_text)
-    if open_only and req.mood and not req.easier and req.key_source == "session" and settings.V2 \
-            and keeps_sharp_or_flat(req.key, user_text):
-        open_only = False  # the sharp or flat key stays, so its barre chords stay too
     if open_only:  # beginner, easy, sad or "make it easier": only open chords (checked in write_progressions)
         why = "an easier one" if req.easier else "a sad progression for a beginner" if req.mood and \
             MOOD_WORDS[req.mood] == "sad" else "a beginner progression"

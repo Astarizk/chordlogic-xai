@@ -125,13 +125,20 @@ def test_another_one_is_not_the_same_progression(make_client, name, key):
 
 
 @pytest.mark.parametrize("name,key", KEYS.items())
-def test_make_it_sadder_stays_near_a_sharp_or_flat_key(client, name, key):
+@pytest.mark.parametrize("follow_up", ["make it sadder", "give me a sad one"])
+def test_make_it_sadder_after_a_sharp_or_flat_key_moves_to_an_open_minor_key(client, name, key, follow_up):
     first = ask(client, f"Give me a chord progression of {name}")
-    d = ask(client, "make it sadder", first["session_id"])
-    if key.endswith("minor"):
-        assert d["key"] == key
+    d = ask(client, follow_up, first["session_id"])
+    assert d["key"] in ("E minor", "A minor", "D minor") and tutor.all_open(d["progression"])
+    if key.endswith("minor"):  # already minor: the open-chords rule moves it, and the answer says so
+        assert f"so I moved from {key} to {d['key']}, where every chord is an open chord" in d["text"]
     else:
-        assert d["key"] == tutor.related_key(key) and f"its relative minor key, {d['key']}" in d["text"]
+        assert f"so I moved from {key} to {d['key']}, a minor key with easy open chords" in d["text"]
+
+
+def test_make_it_sadder_after_g_sharp_major_goes_to_a_minor(client):
+    first = ask(client, "Give me a chord progression of G#")
+    assert ask(client, "make it sadder", first["session_id"])["key"] == "A minor"
 
 
 @pytest.mark.parametrize("name,key", KEYS.items())
@@ -151,13 +158,14 @@ def test_hard_chords_after_a_progression_start_from_its_key(client, name, key):
 
 
 @pytest.mark.parametrize("name,key", KEYS.items())
-def test_the_whole_chain_never_drops_the_sharp_or_flat(client, name, key):
+def test_the_whole_chain_keeps_the_key_after_the_mood_move(client, name, key):
     d = ask(client, f"Give me a chord progression of {name}")
     sid, expected = d["session_id"], key
     for follow_up in ("make it sadder", "what's next", "explain it"):
         d = ask(client, follow_up, sid)
-        if follow_up == "make it sadder" and key.endswith("major"):
-            expected = tutor.related_key(key)
+        if follow_up == "make it sadder":
+            expected = d["key"]  # an open-chord minor key, checked in the test above
+            assert expected in ("E minor", "A minor", "D minor")
         assert d["key"] == expected, (name, follow_up, d["key"])
 
 
