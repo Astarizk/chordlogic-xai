@@ -1562,7 +1562,7 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
                 "input": f"genre: {genre}; section: verse; key: {key}; difficulty: beginner; "
                          f"progression_so_far: {' '.join(so_far)}", "output": ""}
     pred = (model.next_chord(question) or "").strip()
-    why = None
+    model_chord, why = pred, None
     if not tf.CHORD_PARTS_RE.match(pred):
         why = "no readable chord"
     elif settings.V2 and not chord_library.in_study(pred):
@@ -1576,7 +1576,10 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
     if why:
         chords = tf.key_chord_names(key, tf.KEY_CHORDS)
         dominant = next(c for c in chords if tf.chord_numeral(c, key, seventh=False) in ("V", "v"))
-        pred = dominant if so_far[-1] == chords[0] else chords[0]
+        on_home = so_far[-1] == chords[0]
+        if settings.V2:  # Am7 and Fmaj7 are the home chord too, so the Safe Default is not Am after Am7
+            on_home = chord_library.chord_sound(plain_chords([so_far[-1]])[0]) == chord_library.chord_sound(chords[0])
+        pred = dominant if on_home else chords[0]
     if settings.V2:
         pred = key_spelling(pred, key)
     prog = so_far + [pred]
@@ -1587,6 +1590,8 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
                              "genre_from_memory": used_memory},
               "checks": ["chord parse (Music21)", "allowed guitar chord dictionary",
                          "beginner diatonic profile (Music21)"], **expl_report}
+    if settings.V2 and why:  # the model's own chord, so a Safe Default can be looked into later
+        report["next_chord"]["model_chord"] = model_chord[:20]
     return {"status": status if expl_status == "ok" else expl_status, "key": key, "genre": genre,
             "progression": prog, "roman_numerals": m21g.roman_numerals(prog, key), "explanation": text,
             "text": text, "note": note, "display": pred, "retry_count": retries,

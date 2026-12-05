@@ -362,3 +362,19 @@ def test_barre_chords_asked_for_are_not_turned_off():
     req = read_request("Give me a beginner progression with barre chords")
     assert not tutor.wants_open_chords(req, "Give me a beginner progression with barre chords")
     assert tutor.wants_open_chords(read_request("Give me a beginner progression"), "Give me a beginner progression")
+
+
+# ---- part 6: the next-chord Safe Default after a seventh chord on the home chord ---------------------------------
+
+@pytest.mark.parametrize("chord,want", [("Am7", "E"), ("Fmaj7", "C"), ("Gmaj7", "D"), ("Bbmaj7", "F")])
+def test_the_safe_default_after_a_home_seventh_chord_is_the_v_chord(make_client, chord, want):
+    with make_client("broken") as c:
+        d = ask(c, f"What comes after {chord}?")
+    assert d["progression"][-1] in (want, want + "7", want.replace("E", "Em")) and d["progression"][-1] != chord
+    assert d["validation_report"]["next_chord"]["model_chord"] is not None
+
+
+def test_the_evaluated_version_keeps_its_next_chord_safe_default(make_client, evaluated):
+    with make_client("broken") as c:
+        d = ask(c, "What comes after Fmaj7?")
+    assert d["progression"][-1] == "F" and "model_chord" not in d["validation_report"]["next_chord"]
