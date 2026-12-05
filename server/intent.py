@@ -965,6 +965,13 @@ def read_v2_asks(t, chords, last, has_last, last_kind, last_chord):
     return None
 
 
+# "bare chord" and "bar chord" are typos of "barre chord" (version 2)
+_BARRE_TYPO_RE = re.compile(r"\b(?:bare|bar|bars|bares)(?= chords?\b)", re.I)
+# "What if I start with barre chords?", "Can I learn barre chords first?" (version 2): a fixed answer
+_START_BARRE_RE = re.compile(r"\b(?:start|begin|learn|start out)\w*\b.{0,25}\bbarre chords?\b.{0,15}"
+                             r"(?:first|\?|$)|\bbarre chords?\b.{0,20}\b(?:first|to start|at the start)\b", re.I)
+
+
 # "Show me C and give me a progression in D": two asks in one message (version 2)
 _SHOW_AND_ASK_RE = re.compile(r"^\s*(?:can you |please )?(?:show|teach) me (?:how to play )?(?:an? |the )?"
                               r"([A-G][#b]?[A-Za-z0-9/#]*)(?: chord)?\s*(?:,\s*)?(?:and|then|,)\s+(?:also\s+)?(.+)$", re.I)
@@ -978,7 +985,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     if settings.V2:
         if asks_other_language(t):  # "chord progression of Am in Japanese", "ギターのコード": English only, no model
             return Request(intent="help", topic="english_only")
-        t = fix_chord_typos(fix_all_caps(t))
+        t = _BARRE_TYPO_RE.sub("barre", fix_chord_typos(fix_all_caps(t)))
+        if _START_BARRE_RE.search(t) and not re.search(r"progression|song|show|how (?:do|to) (?:i )?play", t, re.I):
+            return Request(intent="help", topic="start_barre")
         junk = junk_chord_tokens(t)
         if junk:  # "Give me a $"#1*#Am chord progression": the junk words are not read as chords or keys
             t = without_junk(t, junk)

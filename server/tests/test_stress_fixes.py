@@ -378,3 +378,38 @@ def test_the_evaluated_version_keeps_its_next_chord_safe_default(make_client, ev
     with make_client("broken") as c:
         d = ask(c, "What comes after Fmaj7?")
     assert d["progression"][-1] == "F" and "model_chord" not in d["validation_report"]["next_chord"]
+
+
+# ---- part 7: "bare chord", starting with barre chords, cut-up answers ------------------------------------------------
+
+@pytest.mark.parametrize("message", ["What if I start with bare chord?", "Can I learn barre chords first?",
+                                     "Should I start with bar chords"])
+def test_starting_with_barre_chords_gets_a_real_answer(client, message):
+    d = ask(client, message)
+    assert d["model"] == "none" and "You can, but barre chords are harder" in d["text"] and "x x 3 2 1 1" in d["text"]
+
+
+def test_the_small_f_in_the_answer_is_the_dictionary_shape():
+    assert tutor.gc.shape("F")["frets"] == [-1, -1, 3, 2, 1, 1] and tutor.cl.chord_level("F") == 2
+    assert tutor.gc.shape("Bm")["frets"] == [-1, 2, 4, 4, 3, 2] and tutor.cl.chord_level("Bm") == 3
+
+
+@pytest.mark.parametrize("message", ["what is a bar chord", "Give me a beginner progression with barre chords"])
+def test_bar_chord_is_read_as_barre_and_other_asks_keep_their_route(message):
+    req = read_request(message)
+    assert req.topic != "start_barre"
+
+
+def test_bar_chord_means_barre():
+    assert read_request("what is a bar chord").concepts == ["barre"]
+
+
+def test_an_answer_that_lost_most_sentences_is_rejected():
+    key, prog = "E major", ["E", "A"]
+    facts = tutor.tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}")
+    text = "E is I, the tonic. Next, find D. Next, find Bm. Next, find F#m."
+    assert tutor.drop_wrong_tips(text, facts, key, prog) == (text, [])
+
+
+def test_the_evaluated_version_does_not_read_start_barre(evaluated):
+    assert read_request("What if I start with bare chord?").topic != "start_barre"

@@ -381,6 +381,8 @@ def drop_wrong_tips(text, question_input, key, prog):
         else:
             keep.append(sentence)
     remaining = " ".join(keep)
+    if settings.V2 and len(dropped) > len(keep):  # more than half removed: the answer is rejected, not shown cut
+        return text, []
     if not dropped or len(keep) < MIN_SENTENCES_LEFT or all_problems(remaining, question_input, key, prog):
         return text, []
     for sentence in dropped:
@@ -834,8 +836,9 @@ def teacher_note(model, user_text, what, facts, chords, key=None, numbers_ok=Fal
             bad = copied or note_problems(sentence, question["input"], chords, key, numbers_ok, allowed_topics)
             (dropped if bad else keep).append(sentence)
         text = " ".join(keep)
-        if len(keep) >= MIN_SENTENCES_LEFT and not note_problems(text, question["input"], chords, key, numbers_ok,
-                                                                  allowed_topics):
+        mostly_dropped = settings.V2 and len(dropped) > len(keep)  # version 2: a cut-up answer is tried again
+        if len(keep) >= MIN_SENTENCES_LEFT and not mostly_dropped and not note_problems(
+                text, question["input"], chords, key, numbers_ok, allowed_topics):
             note, removed = text, dropped
             break
         kinds = sorted({p.get("type", p.get("check")) for p in note_problems(
@@ -1853,8 +1856,13 @@ def outside_list_reply(chord):
                 suggestions=[f"Show me {near}"])
 
 
+START_BARRE_TEXT = ("You can, but barre chords are harder at the start: one finger has to press several strings "
+                    "at once, and that needs hand strength you build over time. Most beginners start with the open "
+                    "chords Em, Am, C, G and D (Level 1), then move on to barre chords. Good first barre chords are "
+                    "the small F (x x 3 2 1 1, Level 2) and then Bm (x 2 4 4 3 2, Level 3). Tip: press close to the "
+                    "fret and roll your first finger a little onto its side.")
 SCOPE_TOPICS = {"other_instrument": OTHER_INSTRUMENT_TEXT, "history": HISTORY_TEXT, "lyrics": LYRICS_TEXT,
-                "song": SONG_TEXT, "theory_circle": CIRCLE_TEXT}
+                "song": SONG_TEXT, "theory_circle": CIRCLE_TEXT, "start_barre": START_BARRE_TEXT}
 
 
 def transpose(chord, steps):
