@@ -84,6 +84,9 @@ function Find-ModelDir($subPath, $mustHave) {
 # The ChordLogic-Local folder (llama.cpp and the adapter in llama.cpp format). CHORDLOGIC_LOCAL wins if it is set.
 function Find-LocalDir {
     if ($env:CHORDLOGIC_LOCAL) { return $env:CHORDLOGIC_LOCAL }
+    # A folder with llama.cpp but no adapter (a half copy) is skipped, so the full folder next to the clone is used
+    $full = Find-ModelDir "ChordLogic-Local" "adapters_gguf\final_model\adapter.gguf"
+    if (Test-Path (Join-Path $full "llama.cpp\llama-server.exe")) { return $full }
     return Find-ModelDir "ChordLogic-Local" "llama.cpp\llama-server.exe"
 }
 
