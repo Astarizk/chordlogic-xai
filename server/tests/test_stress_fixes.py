@@ -434,3 +434,43 @@ def test_a_wrong_level_after_it_is_caught():
     kinds = [p["type"] for p in tutor.list_note_problems(note, ["Cmaj7", "C"], "", None)]
     assert "chord_level" in kinds
     assert not tutor.list_note_problems("I recommend Em because it is a level 1 chord.", ["Em"], "", None)
+
+
+# ---- part 9: a chord name with junk on it is never read as a chord (all 60 chords) ------------------------------
+
+JUNK_FORMS = ["$#${c}", "#{c}", "{c}$", "@{c}", "{c}#$", "1{c}", "{c}2x", "*{c}*", "{c}##", "%%{c}", "🎸{c}", "{c}!x"]
+JUNK_ASKS = ["Show me {j} chord", "How to play {j}", "What comes after {j}?", "Give me a progression with {j}",
+             "Is {j} a hard chord?", "What key is {j} in?"]
+
+
+@pytest.mark.parametrize("chord", chord_library.VOCABULARY)
+def test_junk_on_any_chord_gets_the_cant_read_reply(chord):
+    for form in JUNK_FORMS:
+        junk = form.format(c=chord)
+        for asked in JUNK_ASKS:
+            req = read_request(asked.format(j=junk))
+            assert req.intent == "help" and req.topic == "unreadable", (asked.format(j=junk), req.intent, req.chords)
+
+
+@pytest.mark.parametrize("chord", chord_library.VOCABULARY)
+def test_clean_chord_names_still_work(chord):
+    for asked in (f"Show me {chord}", f"Show me {chord}?", f"show me ({chord})", f"Show me {chord}!"):
+        req = read_request(asked)
+        assert req.topic != "unreadable" and req.chords and tutor.chord_library.chord_sound(req.chords[0]) == \
+            tutor.chord_library.chord_sound(chord), asked
+
+
+@pytest.mark.parametrize("message,chords", [("show me am", ["Am"]), ("show me g7", ["G7"]), ("Show me Db", ["Db"]),
+                                            ("G, C and D", ["G", "C", "D"]), ("🎸 G chord pls 🙏", ["G"])])
+def test_lower_case_flats_lists_and_loose_emojis_still_work(message, chords):
+    assert read_request(message).chords == chords
+
+
+def test_junk_next_to_clean_chords_is_left_out_and_said(client):
+    d = ask(client, "explain $#G D Em C")
+    assert d["progression"] == ["D", "Em", "C"] and "I left out $#G" in d["text"]
+
+
+def test_the_junk_reply_has_no_model_and_no_chord(client):
+    d = ask(client, "Show me $#$Am chord")
+    assert d["model"] == "none" and d["displayChord"] is None and "couldn't read that chord name" in d["text"]

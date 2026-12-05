@@ -2172,6 +2172,10 @@ def answer(body, engine, memory, on_event=None):
     t = time.perf_counter()
     out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved,
                                user_text=body.user_prompt, last=last)
+    skipped = [j for j in req.junk if re.search(r"[A-G0-9]", j)] if settings.V2 else []
+    if skipped and req.intent != "help" and out.get("explanation") is not None:  # "explain $#G D Em C": say what was left out
+        out = dict(out, note=out.get("note", "") + f"\n\n(I left out {', '.join(skipped)} because I can't read it as "
+                                                   "a chord name. Chord names are written like G, Am, C#m or D/F#.)")
     if settings.V2 and req.also_show and out.get("progression"):  # "Show me C and give me a progression in D"
         out = dict(out, note=out.get("note", "") + f"\n\nYou also asked to see {req.also_show}: tap it below to see "
                                                    "how to play it.",

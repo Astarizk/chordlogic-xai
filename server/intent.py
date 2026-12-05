@@ -360,6 +360,9 @@ _OTHER_CHORD_NAME_RE = re.compile(r"[A-G][#b]?(?:m|maj|min|dim|aug|sus|add)?\d{1
                                   r"(?:/[A-G][#b]?)?")
 
 
+_STUCK_SIGNS = set("#/!?;:")
+
+
 def junk_chord_tokens(text):
     """The words of the message that look like a chord name with junk stuck to it, or are only symbols."""
     junk = []
@@ -372,7 +375,10 @@ def junk_chord_tokens(text):
         digit = any(ch.isdigit() for ch in token)
         symbols = any(ch in _JUNK_SYMBOLS for ch in token)
         only_symbols = not any(ch.isalnum() for ch in token)
-        if (symbols and (letter or digit or only_symbols)) or (letter and digit):
+        # #Am, Am$, C##, G!x, D//F#, an emoji stuck to a chord: a sign inside the word that a chord name does not have
+        stuck = any(not ch.isalnum() and (ch in _STUCK_SIGNS or ch in _JUNK_SYMBOLS or
+                                          unicodedata.category(ch).startswith("S")) for ch in token)
+        if (stuck and (letter or digit)) or (symbols and only_symbols) or (letter and digit):
             junk.append(raw)
     return junk
 
@@ -993,6 +999,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         junk = junk_chord_tokens(t)
         if junk:  # "Give me a $"#1*#Am chord progression": the junk words are not read as chords or keys
             t = without_junk(t, junk)
+            if any(re.search(r"[A-G0-9]", j) for j in junk) and not find_chords(capitalize_chord_names(t))                     and not find_keys(capitalize_chord_names(t)):
+                # "Show me #Am", "Am$": a chord name with junk on it and no clean chord: say it can't be read
+                return Request(intent="help", topic="unreadable", junk=junk)
         t = capitalize_chord_names(t)
         two = _SHOW_AND_ASK_RE.match(t)
         if two and not task_type and gc.shape(two.group(1)):
@@ -1210,6 +1219,10 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         if req.intent == "chord_lookup" and len(set(chords)) == 1 and not req.chord_group:
             req.chord_ask = "key" if _WHAT_KEY_RE.search(t) else "level" if _HOW_HARD_RE.search(t) else None
         named = chords or req.key or req.must_include or req.subject or req.unsupported or req.chord_group
+        clean = chords or req.key or req.must_include or req.unsupported  # chord names written cleanly
+        if any(re.search(r"[A-G0-9]", j) for j in junk) and not clean:
+            # "Show me $#$Am chord": a chord name with junk on it is never read as a chord, and not guessed either
+            return Request(intent="help", topic="unreadable", junk=junk)
         if junk and not named and (req.intent != "out_of_scope" or any(re.search(r"[A-G]", j) for j in junk)):
             # only junk where a chord name should be: a fixed reply, no model
             return Request(intent="help", topic="unreadable", junk=junk)
