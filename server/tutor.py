@@ -321,6 +321,7 @@ def live_problems(text, prog):
             problems.append(problem("off_topic", _OFF_TOPIC_RE.search(text).group(0)))
         if has_non_latin(text):  # FretBot answers only in English
             problems.append(problem("not_english", "letters of another script"))
+        problems += string_claim_problems(text)
     if _INTERNAL_NAME_RE.search(text):
         problems.append(problem("internal_name", _INTERNAL_NAME_RE.search(text).group(0)))
     if _THIS_SONG_RE.search(text):
@@ -333,6 +334,32 @@ def live_problems(text, prog):
         if suggests(text, r"\bcapos?\b", _CAPO_FACT_RE):
             problems.append(problem("capo_tip", "capo, with only open chords"))
     return problems
+
+
+# The strings in words, from the thickest (6th, low E) to the thinnest (1st, high E), as in the dictionary frets
+_STRING_WORDS = [(r"6th|sixth|low E|thickest", 0), (r"5th|fifth|A", 1), (r"4th|fourth|D", 2), (r"3rd|third|G", 3),
+                 (r"2nd|second|B", 4), (r"1st|first|high E|thinnest", 5)]
+_STRING_CLAIM_RE = re.compile(r"\b(?:the )?(" + "|".join(w for w, _ in _STRING_WORDS) + r") strings?\b", re.I)
+_FRET_VERB_RE = re.compile(r"\b(?:place|put|press|fret|hold|start|use|uses|using|finger|play)\w*\b", re.I)
+
+
+def string_claim_problems(text):
+    """Version 2: "place your fingers on the sixth string for C and D": a chord said to use a string its dictionary
+    shape does not play (x) is a wrong fact. Each sentence is checked on its own."""
+    out = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        claims = _STRING_CLAIM_RE.findall(sentence)
+        if not claims or not _FRET_VERB_RE.search(sentence):
+            continue
+        rest = re.sub(r"\b(?:low |high )?[A-G] strings?\b", " ", sentence)
+        chords = [c for c in dict.fromkeys(tf.CHORD_IN_PROSE_RE.findall(rest)) if gc.shape(c)]
+        for word in claims:
+            index = next(i for w, i in _STRING_WORDS if re.fullmatch(w, word, re.I))
+            for chord in chords:
+                if gc.shape(chord)["frets"][index] < 0:
+                    out.append({"type": "string_claim", "chord": chord, "said": f"{word} string", "truth": "",
+                                "clause": sentence})
+    return out
 
 
 def outside_study(text):
@@ -373,7 +400,7 @@ def drop_wrong_tips(text, question_input, key, prog):
     keep, dropped = [], []
     # Version 2: a side sentence about a chord that is not in the progression ("Next, find D, the V chord") is dropped
     # too, so the rest of a good answer is not thrown away for it.
-    can_drop = _TIP_PROBLEMS | ({"invented_chord"} if settings.V2 else set())
+    can_drop = _TIP_PROBLEMS | ({"invented_chord", "string_claim"} if settings.V2 else set())
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         kinds = {p.get("type", p.get("check")) for p in all_problems(sentence, question_input, key, prog)}
         if kinds and kinds <= can_drop:
@@ -489,6 +516,8 @@ def chord_matches(chord, flt):
     """True if the chord fits the chord list filters (intent.find_chord_list): level, type and shape."""
     root, q, bass = tf.CHORD_PARTS_RE.match(chord).groups()
     kind = "slash" if bass else (q or "")
+    if flt.get("levels") and cl.chord_level(chord) not in flt["levels"]:
+        return False
     return ((flt.get("level") is None or cl.chord_level(chord) == flt["level"])
             and (flt.get("type") is None or kind == flt["type"])
             and (flt.get("shape") is None or gc.shape(chord)["type"] == flt["shape"]))
@@ -497,6 +526,8 @@ def chord_matches(chord, flt):
 def filter_name(flt):
     """The filters in words: "Level 3 · Early-intermediate barre minor chords"."""
     words = [f"Level {flt['level']} · {cl.LABELS[flt['level']]}"] if flt.get("level") else []
+    if flt.get("levels"):  # "the easiest and hardest chords": Level 1 and Level 3
+        words = [" and ".join(f"Level {lv} · {cl.LABELS[lv]}" for lv in flt["levels"])]
     if flt.get("shape"):
         words.append(flt["shape"])
     if flt.get("type") is not None:
@@ -526,7 +557,7 @@ def grouped_text(chords):
 
 def chord_list_text(chords, flt):
     """The answer to a chord list question, made from the chord library (chord_library.py)."""
-    if not any(flt.get(k) is not None for k in ("level", "type", "shape")):
+    if not any(flt.get(k) is not None for k in ("level", "levels", "type", "shape")):
         first = (f"Here are all {len(chords)} chords I can show you, from easiest to hardest. (Sharps and flats have "
                  "two names, like C# and Db. You can ask with either one.)")
     else:
@@ -546,7 +577,7 @@ def key_chords_text(key, chords, flt):
     """The chords of one key, with their numerals and levels."""
     nums = m21g.roman_numerals(chords, key)
     lines = [f"- {c} ({n}): Level {cl.chord_level(c)} · {cl.LABELS[cl.chord_level(c)]}" for c, n in zip(chords, nums)]
-    filtered = any(flt.get(k) is not None for k in ("level", "type", "shape"))
+    filtered = any(flt.get(k) is not None for k in ("level", "levels", "type", "shape"))
     head = (f"Here are the {filter_name(flt)} in the key of {key}:" if filtered
             else f"Here are the chords in the key of {key}:")
     home = tf.key_chord_names(key, tf.KEY_CHORDS)[0]
@@ -658,7 +689,8 @@ def list_note_problems(text, chords, question_input, key):
 def list_note_question(chords, flt, user_text):
     """The question the model gets: the learner's words, the filter in words, and the exact chords with their level
     and shape, so every fact it needs is given."""
-    what = filter_name(flt) if any(flt.get(k) is not None for k in ("level", "type", "shape")) else "all the chords"
+    what = filter_name(flt) if any(flt.get(k) is not None for k in ("level", "levels", "type", "shape")) \
+        else "all the chords"
     levels = sorted({cl.chord_level(c) for c in chords})
     why = (f"{cl.LABELS[levels[0]]} chords ({LEVEL_ABOUT[levels[0]]})" if len(levels) == 1
            else "grouped from easiest (Level 1) to hardest (Level 3)")

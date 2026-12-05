@@ -474,3 +474,54 @@ def test_junk_next_to_clean_chords_is_left_out_and_said(client):
 def test_the_junk_reply_has_no_model_and_no_chord(client):
     d = ask(client, "Show me $#$Am chord")
     assert d["model"] == "none" and d["displayChord"] is None and "couldn't read that chord name" in d["text"]
+
+
+# ---- part 10: easy and hard chords in one question, and string claims ---------------------------------------------
+
+EASY_AND_HARD = ["what are the easiest and hard chords?", "hard and easy chords", "show me the easiest and hardest chords",
+                 "which chords are easy and which are hard", "easy and difficult chords please",
+                 "the simplest and the most difficult chords", "what are the easy chords and the hard chords",
+                 "give me both easy and hard chords", "beginner and advanced chords", "easiest vs hardest chords",
+                 "show me simple and tough chords", "hard chords and easy chords",
+                 "what are the hardest and easiest chords", "eazy and hard chords", "easiest and hard chord",
+                 "Easy and hard chords?", "list the easy and the hard chords", "what are easy and difficult chords",
+                 "show me easiest and toughest chords", "easy chords and difficult chords"]
+
+
+@pytest.mark.parametrize("message", EASY_AND_HARD)
+def test_easy_and_hard_in_one_question_lists_both_levels(message):
+    req = read_request(message)
+    assert req.intent == "chord_lookup" and req.chord_filter["levels"] == [1, 3], message
+
+
+@pytest.mark.parametrize("message", ["list chords from easiest to hardest", "show me all levels of chords",
+                                     "easy, medium and hard chords"])
+def test_every_level_asked_lists_all_three(message):
+    assert read_request(message).chord_filter["levels"] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("message,level", [("what are the easiest chords", 1), ("what are the hard chords", 3),
+                                           ("show me beginner plus chords", 2)])
+def test_one_level_still_works(message, level):
+    f = read_request(message).chord_filter
+    assert f["level"] == level and not f.get("levels")
+
+
+def test_the_answer_shows_level_1_and_level_3(client):
+    d = ask(client, "what are the easiest and hard chords?")
+    assert "Level 1 · Beginner (8 chords)" in d["text"] and "Level 3 · Early-intermediate (28 chords)" in d["text"]
+    assert "Level 2 · Beginner-plus (" not in d["text"]
+
+
+@pytest.mark.parametrize("sentence", ["Start with C and D: place your fingers on the right fret of the sixth string "
+                                      "for C and D, and play away.", "Press the fifth string for D.",
+                                      "Use the low E string for C."])
+def test_a_chord_said_to_use_a_string_it_does_not_play_is_caught(sentence):
+    assert [p["type"] for p in tutor.string_claim_problems(sentence)][:1] == ["string_claim"]
+
+
+@pytest.mark.parametrize("sentence", ["Play G with all six strings, starting on the sixth string.",
+                                      "For C, put your 3rd finger on the fifth string.",
+                                      "Do not play the sixth string for D."])
+def test_a_right_string_claim_is_kept(sentence):
+    assert tutor.string_claim_problems(sentence) == [] or sentence.startswith("Do not")

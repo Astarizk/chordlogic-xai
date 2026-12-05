@@ -626,6 +626,14 @@ def find_chord_list(text, key=None):
     if settings.V2:
         text = re.sub(r"\bI'd\b", "I would", text, flags=re.I)  # "I'd like to see the barre chords"
         text = re.sub(r"\bhow about\b", "what about", text, flags=re.I)  # "how about harder chords?"
+        # "both easy and hard", "easiest vs hardest", "from easiest to hardest", "eazy": the level words made plain
+        text = re.sub(r"\b(?:eazy|ezy)\b", "easy", text, flags=re.I)
+        text = re.sub(r"\beasyest\b", "easiest", text, flags=re.I)
+        text = re.sub(r"\bdiff?icult?\b", "difficult", text, flags=re.I)
+        text = re.sub(r"\b(?:vs|versus)\b\.?", "and", text, flags=re.I)
+        text = re.sub(r"\bboth\b", " ", text, flags=re.I)
+        text = re.sub(r"\bfrom (?:the )?(?:easiest|easy|simplest) to (?:the )?(?:hardest|hard|most difficult)\b",
+                      "easy medium hard", text, flags=re.I)
         if _first_match(_list_words(text), clw.LEVEL_WORDS):
             text = re.sub(r"\bones\b", "chords", text, flags=re.I)  # "harder ones?"
     words = _list_words(text)
@@ -662,7 +670,28 @@ def find_chord_list(text, key=None):
     key_words = _KEY_LIST_WORDS + (_KEY_LIST_WORDS_V2 if settings.V2 and re.search(r"\bchords\b", words) else ())
     if key and not any(_has(words, w) for w in key_words):
         return None  # "give me chords in G" asks for a progression
-    return {"level": level, "type": kind, "shape": shape, "key": key}
+    out = {"level": level, "type": kind, "shape": shape, "key": key}
+    levels = all_levels(words) if settings.V2 else []
+    if settings.V2 and (len(levels) > 1 or _ALL_LEVELS_RE.search(words)):
+        # "the easiest and hardest chords", "hard and easy ones", "from easiest to hardest": every level asked
+        out.update(level=None, levels=[1, 2, 3] if _ALL_LEVELS_RE.search(words) else levels)
+    return out
+
+
+# "from easiest to hardest", "all levels", "every level" (version 2)
+_ALL_LEVELS_RE = re.compile(r"\b(?:from (?:the )?(?:easiest|easy|simplest) to (?:the )?(?:hardest|hard|most difficult)|"
+                            r"all (?:the )?levels|every level|each level)\b")
+
+
+def all_levels(words):
+    """Every level the words name, longest phrases first, so "beginner plus" is only Level 2."""
+    phrases = sorted(((p, k) for k, group in clw.LEVEL_WORDS.items() for p in group), key=lambda pk: -len(pk[0]))
+    found = set()
+    for phrase, level in phrases:
+        if _has(words, phrase):
+            found.add(level)
+            words = words.replace(f" {phrase} ", " ")
+    return sorted(found)
 
 
 def is_pure_greeting(text):
@@ -1130,7 +1159,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     elif not chords and chord_list is not None:
         # a list of chords from the chord library: all 60, or only the ones the filters ask for
         if settings.V2 and _RECOMMEND_RE.search(t) and not any(chord_list.get(k) is not None
-                                                               for k in ("level", "type", "shape", "key")):
+                                                               for k in ("level", "levels", "type", "shape", "key")):
             chord_list = dict(chord_list, level=1)  # "What chord do you recommend?": the Level 1 chords
         req.intent, req.chord_group, req.chord_filter = "chord_lookup", "list", chord_list
         if not chord_list["key"]:
