@@ -320,3 +320,45 @@ def test_why_that_one_in_the_evaluated_version_has_no_new_sentence(make_client, 
         d = ask(c, "What comes after E?")
         why = ask(c, "why that one?", session_id=d["sessionId"] if "sessionId" in d else d.get("session_id"))
         assert "I picked" not in why["text"]
+
+
+# ---- part 5: two asks in one message, styles the model does not know, barre chords asked for -----------------------
+
+def test_show_a_chord_and_give_a_progression_does_both(client):
+    d = ask(client, "Show me C and give me a progression in D")
+    assert d["intent"] == "progression_generation" and d["key"] == "D major"
+    assert "You also asked to see C" in d["text"] and d["relatedChords"][0] == "C"
+
+
+def test_show_a_chord_and_a_progression_with_it_uses_the_chord():
+    assert read_request("Show me how to play G and give me a progression with it").must_include == ["G"]
+
+
+def test_show_two_chords_is_still_two_chords():
+    assert read_request("Show me C and G").chords == ["C", "G"]
+
+
+def test_the_evaluated_version_reads_one_ask(evaluated):
+    assert read_request("Show me C and give me a progression in D").also_show is None
+
+
+@pytest.mark.parametrize("message,style", [("Give me a jazz progression", "jazz"),
+                                           ("Give me a funky progression in G", "funk")])
+def test_a_style_the_model_does_not_know_is_named(client, message, style):
+    d = ask(client, message)
+    assert f"not a real {style} one" in d["text"]
+
+
+def test_a_blues_progression_names_the_i_iv_and_v_chords(client):
+    d = ask(client, "Give me a blues progression in E")
+    assert "not a real blues one" in d["text"] and "A basic blues uses the I, IV and V chords: E, A and B" in d["text"]
+
+
+def test_a_pop_progression_has_no_style_note(client):
+    assert "not a real" not in ask(client, "Give me a pop progression in G")["text"]
+
+
+def test_barre_chords_asked_for_are_not_turned_off():
+    req = read_request("Give me a beginner progression with barre chords")
+    assert not tutor.wants_open_chords(req, "Give me a beginner progression with barre chords")
+    assert tutor.wants_open_chords(read_request("Give me a beginner progression"), "Give me a beginner progression")

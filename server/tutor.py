@@ -1119,7 +1119,33 @@ def wants_open_chords(req, user_text):
     if not settings.V2:
         return False
     sad = bool(req.mood and MOOD_WORDS[req.mood] == "sad")
+    if not req.easier and re.search(r"\bbarre", user_text, re.I):  # "a beginner progression with barre chords"
+        return False
     return bool(req.easier or sad or _BEGINNER_ASK_RE.search(user_text))
+
+
+# Styles the model was not trained on (it knows beginner pop, rock and country). Version 2 says so.
+_OTHER_GENRE_RE = re.compile(r"\b(jazz|blues|bluesy|funk|funky|metal|reggae|r&b|rnb|soul|gospel|classical|bossa nova|"
+                             r"latin|edm|hip hop|rap|punk|folk|kpop|k-pop|opm)\b", re.I)
+
+
+def genre_note(user_text, key):
+    """Version 2: "Give me a jazz progression": the answer says the style is not one the model knows. For blues it
+    also names the I, IV and V chords of the key, the chords of a basic blues."""
+    m = _OTHER_GENRE_RE.search(user_text) if settings.V2 else None
+    if not m:
+        return ""
+    style = m.group(1).lower().replace("bluesy", "blues").replace("funky", "funk")
+    note = (f"\n\nI only know beginner pop, rock and country styles, so this is a beginner progression in {key}, "
+            f"not a real {style} one.")
+    if style == "blues" and key.endswith("major"):
+        names = {tf.chord_numeral(c, key, seventh=False): c for c in tf.key_chord_names(key, tf.KEY_CHORDS)}
+        three = [names.get(n) for n in ("I", "IV", "V")]
+        if all(three):
+            sevens = [c + "7" for c in three]
+            sevens = f" (often played as {ap._join(sevens)})" if all(chord_library.in_study(c) for c in sevens) else ""
+            note += f" A basic blues uses the I, IV and V chords: {ap._join(three)}{sevens}."
+    return note
 
 
 def open_fallback(key):
@@ -1315,7 +1341,7 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
         if shown == prog:
             report["plain_chords"] = {"model_wrote": written, "shown": shown}
     explanation, mood_note = use_asked_mood(req, key, prog, answer["explanation"], report)
-    note = mood_note + note + length_note(user_text, prog)
+    note = mood_note + note + length_note(user_text, prog) + genre_note(user_text, key)
     text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{explanation}{note}"
     return {"status": answer["status"], "key": key, "progression": prog, "roman_numerals": nums,
             "explanation": explanation, "text": text, "note": note, "retry_count": answer["retry_count"],
@@ -2125,6 +2151,10 @@ def answer(body, engine, memory, on_event=None):
     t = time.perf_counter()
     out = HANDLERS[req.intent](req, model=model, memory_records=records, memory=memory, saved=saved,
                                user_text=body.user_prompt, last=last)
+    if settings.V2 and req.also_show and out.get("progression"):  # "Show me C and give me a progression in D"
+        out = dict(out, note=out.get("note", "") + f"\n\nYou also asked to see {req.also_show}: tap it below to see "
+                                                   "how to play it.",
+                   related=[req.also_show] + [c for c in out["progression"] if c != req.also_show])
     model_ms = (time.perf_counter() - t) * 1000
 
     intent = out.get("intent", req.intent)

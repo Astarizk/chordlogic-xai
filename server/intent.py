@@ -288,6 +288,7 @@ class Request:
     mood: str | None = None             # "a happy progression": the mood word, read on the progression route only
     easier: bool = False                # "Make it easier" after a progression (version 2)
     advice: str | None = None           # version 2 teacher advice: easier_chord, switch, learn_first, why_chord, need_key
+    also_show: str | None = None        # version 2: "Show me C and give me a progression in D": the chord to show too
     junk: list[str] = field(default_factory=list)  # version 2: words like $"#1*#Am that are not clean chord names
     another: bool = False               # version 2: "give me another one" after a progression (same key, new chords)
     chord_ask: str | None = None        # version 2: a lookup that asks "key" (what key is it in) or "level" (is it hard)
@@ -964,6 +965,11 @@ def read_v2_asks(t, chords, last, has_last, last_kind, last_chord):
     return None
 
 
+# "Show me C and give me a progression in D": two asks in one message (version 2)
+_SHOW_AND_ASK_RE = re.compile(r"^\s*(?:can you |please )?(?:show|teach) me (?:how to play )?(?:an? |the )?"
+                              r"([A-G][#b]?[A-Za-z0-9/#]*)(?: chord)?\s*(?:,\s*)?(?:and|then|,)\s+(?:also\s+)?(.+)$", re.I)
+
+
 def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
@@ -977,6 +983,14 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         if junk:  # "Give me a $"#1*#Am chord progression": the junk words are not read as chords or keys
             t = without_junk(t, junk)
         t = capitalize_chord_names(t)
+        two = _SHOW_AND_ASK_RE.match(t)
+        if two and not task_type and gc.shape(two.group(1)):
+            # "... and give me a progression with it": "it" is the chord
+            ask = re.sub(r"\b(with|using|uses|has) (it|that chord|that one)\b", rf"\1 {two.group(1)}", two.group(2), flags=re.I)
+            rest = read_request(ask, last, task_type, key, genre)
+            if rest.intent == "progression_generation" and two.group(1) not in rest.must_include:
+                rest.also_show = two.group(1)
+                return rest
     keys = find_keys(t)
     found_key = keys[0][0] if keys else None
     chord_text = without_keys(t, keys)
