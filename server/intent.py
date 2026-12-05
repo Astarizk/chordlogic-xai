@@ -453,6 +453,8 @@ def find_chords(text):
             continue
         if re.match(r"\s+strings?\b", after):
             continue
+        if settings.V2 and name == "Am" and re.match(r"\s+I\b", after):
+            continue  # "Am I playing it right?": the words "am I", not the chord Am
         if gc.shape(name):
             out.append(name)
     return out
@@ -462,7 +464,8 @@ def numerals_to_chords(seq, key):
     """'I - V - vi - IV' in G major -> ['G', 'D', 'Em', 'C'] (diatonic numerals only; None if one is not)."""
     names = {tf.chord_numeral(c, key): c for c in
              tf.key_chord_names(key, tf.KEY_CHORDS) + tf.key_chord_names(key, tf.KEY_SEVENTHS)}
-    chords = [names.get(n.strip()) for n in re.split(r"\s*[-,]\s*", seq)]
+    parts = re.split(r"\s*[-,]\s*|\s+", seq.strip()) if settings.V2 else re.split(r"\s*[-,]\s*", seq)
+    chords = [names.get(n.strip()) for n in parts]
     return chords if all(chords) else None
 
 
@@ -663,7 +666,8 @@ def is_pure_greeting(text):
 def on_topic(text, chord_text, keys, chords, unsupported):
     """The scope check: True if the message is about guitar, chords or music theory. A key name alone does not count
     when other words are left ("the best Pokemon in C major"). Short follow-ups such as "What comes next?" count."""
-    if chords or unsupported or _MUSIC_RE.search(chord_text) or _NUMERAL_SEQ_RE.search(chord_text):
+    if chords or unsupported or _MUSIC_RE.search(chord_text) or _NUMERAL_SEQ_RE.search(chord_text) \
+            or (settings.V2 and keys and _NUMERAL_SPACE_SEQ_RE.search(chord_text)):
         return True
     if misspelled_music_words(chord_text):
         return True
@@ -712,6 +716,168 @@ def asks_to_build_with(text, chords, explain):
     return bool(build or (asked and _USES_CHORDS_RE.search(text)))
 
 
+# ---- version 2: questions found in the stress test of 2026-12-05 --------------------------------------------------
+# "I V vi IV in E", "ii V I in Bb": numerals with spaces between them (three or more)
+_NUMERAL_SPACE_SEQ_RE = re.compile(rf"(?<![A-Za-z#]){NUMERAL}(?:\s+{NUMERAL}){{2,}}(?![A-Za-z0-9#])")
+# "the V of G", "bVII in D", "the ii chord in A major", "Which chord is the IV of F#?"
+_NUMERAL_OF_KEY_RE = re.compile(rf"(?<![A-Za-z#])({NUMERAL})\s+(?:chord\s+)?(?:of|in)\s+(?:the\s+key\s+of\s+)?"
+                                rf"([A-G][#b]?)(?:\s*(m|(?i:minor|major)))?(?![A-Za-z0-9#])")
+# "chord number 5 in G", "the 4th chord of D", "chord 5 in A minor"
+_DEGREE_OF_KEY_RE = re.compile(r"\bchord\s+(?:number\s+|no\.?\s*|#)?([1-7])\b|\b([1-7])(?:st|nd|rd|th)\s+chord\b", re.I)
+# "the second chord", "the last one", "the first chord": a chord of the last progression
+_ORDINALS = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3, "fifth": 4,
+             "5th": 4, "sixth": 5, "6th": 5, "eighth": 7, "8th": 7, "last": -1, "final": -1}
+_ORDINAL_RE = re.compile(rf"\b(?:the\s+)?({'|'.join(_ORDINALS)})\s+(?:chord|one)\b", re.I)
+_CHANGE_RE = re.compile(r"\b(?:change|replace|swap|switch|different)\b", re.I)
+_PLAY_IT_RE = re.compile(r"\bhow (?:do|can|should) i play (?:it|this|that|them|these)\b|\bshow me how to play (?:it|this|"
+                         r"that|them|these)\b", re.I)
+# Tagalog words that do not look like English words (Taglish messages with no chord get the English-only reply)
+_TAGALOG_WORDS = frozenset("ano anong ang naman po paano pano ng mga madali gusto ko ba yung pwede kanta ito yan ikaw "
+                           "mo nga lang talaga sana tulungan".split())
+SCALE_STEPS = {"major": (0, 2, 4, 5, 7, 9, 11), "minor": (0, 2, 3, 5, 7, 8, 10)}
+STEP_QUALITY = {"major": ("", "m", "m", "", "", "m", "dim"), "minor": ("m", "dim", "", "m", "m", "", "")}
+_CHORD_TYPO_TARGETS = ("chord", "chords")
+
+
+def fix_chord_typos(text):
+    """"show me a g chrod" -> "show me a g chord": a word one letter away from chord or chords."""
+    def fix(m):
+        word = m.group(0)
+        low = word.lower()
+        if low in _CHORD_TYPO_TARGETS or low in REAL_WORDS or low in _LIST_TYPO_SKIP or len(low) < 4:
+            return word
+        for target in _CHORD_TYPO_TARGETS:
+            if one_letter_off(low, target) or _two_letters_swapped(low, target):
+                return target
+        return word
+    return re.sub(r"[A-Za-z]+", fix, text)
+
+
+def fix_all_caps(text):
+    """"GIVE ME A PROGRESSION IN E MINOR" -> "give me a progression in E minor". Words in capitals are read in
+    lowercase, but chord names keep their capital (the A of "A minor" too, not the article "a")."""
+    letters = [ch for ch in text if ch.isalpha()]
+    if len(re.findall(r"[A-Za-z]+", text)) < 3 or not letters or sum(ch.isupper() for ch in letters) < 0.9 * len(letters):
+        return text
+    tokens = re.split(r"(\s+)", text)
+    words = [t for t in tokens if t.strip()]
+    out = []
+    for i, token in enumerate(tokens):
+        if not token.strip():
+            out.append(token)
+            continue
+        core = token.strip(".,!?;:")
+        tail = token[len(core):] if token.startswith(core) else ""
+        pos = words.index(token) if token in words else -1
+        nxt = words[pos + 1].lower().strip(".,!?;:") if 0 <= pos < len(words) - 1 else ""
+        prev = words[pos - 1].lower() if pos > 0 else ""
+        m = re.fullmatch(r"([A-G])([#B]?)(MAJ7|M7|M|7)?(/[A-G][#B]?)?", core)
+        if m and not (core == "A" and nxt not in ("chord", "chords", "major", "minor", "m")) \
+                and not (core == "AM" and prev == "i") and not (core == "BE" or core == "BED"):
+            root, acc, q, bass = m.groups()
+            q = {"MAJ7": "maj7", "M7": "m7", "M": "m", "7": "7"}.get(q or "", "")
+            bass = (bass[:2] + bass[2:].lower().replace("B", "b")) if bass else ""
+            out.append(root + acc.lower() + q + bass + tail)
+        else:
+            out.append(token.lower())
+    return "".join(out)
+
+
+def numeral_chord(numeral, key):
+    """"V" in G major -> "D"; "bVII" in D major -> "C"; "ii7" in C major -> "Dm7". None if the numeral is not read."""
+    m = re.fullmatch(r"(b|#)?(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(maj7|7)?", numeral)
+    if not m:
+        return None
+    acc, roman, seventh = m.groups()
+    tonic, mode = key.split()
+    by_name = {name: iv for iv, name in tf.NUMERAL_BY_INTERVAL[mode].items()}
+    interval = by_name.get((acc or "") + roman.upper())
+    if interval is None:
+        return None
+    minor = roman.islower()
+    q = {"maj7": "maj7", "7": "m7" if minor else "7"}.get(seventh or "", "m" if minor else "")
+    spell = tf.FLAT_SPELLING if (tonic in tf.FLAT_KEYS[mode] or "b" in tonic or acc == "b") else tf.SHARP_SPELLING
+    return spell[(tf.PITCH_CLASS[tonic] + interval) % 12] + q
+
+
+def degree_chord(degree, key):
+    """The chord on a step of the key's scale: 5 in G major -> ("D", "V"); 7 in C major -> ("Bdim", "vii")."""
+    tonic, mode = key.split()
+    spell = tf.FLAT_SPELLING if (tonic in tf.FLAT_KEYS[mode] or "b" in tonic) else tf.SHARP_SPELLING
+    q = STEP_QUALITY[mode][degree - 1]
+    root = spell[(tf.PITCH_CLASS[tonic] + SCALE_STEPS[mode][degree - 1]) % 12]
+    numeral = tf.chord_numeral(root + ("m" if q == "m" else ""), key) if q != "dim" else \
+        tf.NUMERAL_BY_INTERVAL[mode][SCALE_STEPS[mode][degree - 1]].lower() + "°"
+    return root + q, numeral
+
+
+def replacement_chord(chord, key, prog):
+    """"Change the third chord": another chord of the key with the same kind of job (home, away or tension), an open
+    chord first. None if there is none."""
+    group = tf.role(chord, key)[3]
+    names = [c for c in tf.key_chord_names(key, tf.KEY_CHORDS) if c != chord and gc.shape(c)]
+    same = [c for c in names if tf.role(c, key)[3] == group] or [c for c in names if c not in prog]
+    same.sort(key=lambda c: (gc.shape(c)["type"] != "open", c in prog))
+    return same[0] if same else None
+
+
+def read_v2_asks(t, chords, last, has_last, last_kind, last_chord):
+    """Version 2 questions that need their own route, found in the stress test. Returns a Request, or None."""
+    words = set(re.findall(r"[a-z]+", t.lower()))
+    if not chords and len(words & _TAGALOG_WORDS) >= 2:
+        return Request(intent="help", topic="english_only")
+    # "What is the V of G?", "Explain why Bm is the V of G", "What is the bVII in D?"
+    if re.search(r"\bam i (?:playing|doing|holding|strumming)\b", t, re.I):  # "Am I playing it right?"
+        return Request(intent="help", topic="check_playing")
+    # "the job of the V chord" keeps its own route (the model explains the job)
+    num = None if (_NUMERAL_SEQ_RE.search(t) or _NUMERAL_SPACE_SEQ_RE.search(t) or _JOB_NUMERAL_RE.search(t))         else _NUMERAL_OF_KEY_RE.search(t)
+    if num and not (num.group(1) == "I" and not re.search(r"\bthe\s+$", t[:num.start()], re.I)):
+        mode = "minor" if (num.group(3) or "").lower() in ("m", "minor") else "major"
+        key = _key_name(num.group(2)[0], num.group(2)[1:], mode)
+        claimed = [c for c in chords if t.find(c) < num.start()]
+        if key and numeral_chord(num.group(1), key):
+            return Request(intent="help", advice="numeral_of_key", key=key, key_source="text", numeral=num.group(1),
+                           chords=claimed[:1])
+    # "What is chord number 5 in G?", "the 4th chord of D"
+    deg = _DEGREE_OF_KEY_RE.search(t)
+    keys = find_keys(t)
+    if deg and keys:
+        degree = int(deg.group(1) or deg.group(2))
+        chord, numeral = degree_chord(degree, keys[0][0])
+        return Request(intent="help", advice="numeral_of_key", key=keys[0][0], key_source="text", numeral=numeral,
+                       chords=[])
+    prog = list((last or {}).get("progression") or []) if has_last and last_kind == "progression" else []
+    if prog and not chords:
+        ordinal = _ORDINAL_RE.search(t) or (re.search(r"\bthe last one\b", t, re.I) and _ORDINAL_RE.search("last one"))
+        if ordinal:
+            index = _ORDINALS[ordinal.group(1).lower()]
+            if index >= len(prog):
+                return Request(intent="help", advice="no_such_chord", chords=prog, key=last.get("key"))
+            chord = prog[index]
+            if _CHANGE_RE.search(t):  # "change the third chord": a new chord with the same kind of job
+                new = replacement_chord(chord, last.get("key"), prog)
+                if new:
+                    changed = prog[:index % len(prog)] + [new] + prog[index % len(prog) + 1:]
+                    return Request(intent="progression_explanation", key=last.get("key"), key_source="session",
+                                   chords=changed, uses_last=False, advice=None, term=f"{chord}>{new}",
+                                   topic="changed_chord")
+            return Request(intent="chord_lookup", chords=[chord], key=last.get("key"), key_source="session",
+                           chord_ask="position", numeral=str(index))
+        if _PLAY_IT_RE.search(t):  # "show me how to play it" after a progression: its chords, the first one shown
+            return Request(intent="chord_lookup", chords=[prog[0]], key=last.get("key"), key_source="session",
+                           chord_ask="progression", must_include=list(dict.fromkeys(prog)))
+    if last_chord and not chords and _EASIER_CHORD_RE.search(t):  # "it's too hard" after "Show me Bm"
+        return Request(intent="help", advice="easier_chord", chords=[last_chord])
+    if last_chord and not chords and (sw := _QUALITY_SWITCH_RE.search(t)) and is_follow_up(t) \
+            and not switch_quality(last_chord, sw.group(1)):
+        parts = tf.CHORD_PARTS_RE.match(last_chord)  # "the minor one" after Bm: Bm is already minor
+        if parts and parts.group(1) + QUALITY_SUFFIX[sw.group(1).lower()] == last_chord:
+            return Request(intent="chord_lookup", chords=[last_chord], chord_ask="already_" + sw.group(1).lower())
+    if not chords and _HOW_HARD_RE.search(t) and find_concepts(t):  # "how hard is barre"
+        return Request(intent="concept", concepts=find_concepts(t))
+    return None
+
+
 def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
@@ -720,6 +886,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     if settings.V2:
         if asks_other_language(t):  # "chord progression of Am in Japanese", "ギターのコード": English only, no model
             return Request(intent="help", topic="english_only")
+        t = fix_chord_typos(fix_all_caps(t))
         junk = junk_chord_tokens(t)
         if junk:  # "Give me a $"#1*#Am chord progression": the junk words are not read as chords or keys
             t = without_junk(t, junk)
@@ -746,12 +913,21 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     # "how about d" has no capital to show it is a chord, so it counts only when there is an answer to follow
     # The key words are taken out first, so "the hard chords in C major" does not read "major" as a chord type.
     chord_list = find_chord_list(chord_text, found_key)  # "lsit of cords" is about guitar too
+    if settings.V2 and not task_type:
+        has_last_v2 = bool(last and last.get("progression"))
+        kind_v2 = (last or {}).get("kind") or ("concept" if (last or {}).get("concept") else
+                                                "progression" if has_last_v2 else None)
+        chord_v2 = (last or {}).get("chord") if kind_v2 in ("lookup", "subject") else None
+        special = read_v2_asks(t, chords, last, has_last_v2, kind_v2, chord_v2)
+        if special:
+            special.genre = special.genre or req.genre
+            return special
     if not (task_type or key or is_pure_greeting(t) or (next_key and last) or chord_list is not None
             or (settings.V2 and last and is_follow_up(t)) or on_topic(t, chord_text, keys, chords, req.unsupported)):
         req.intent = "out_of_scope"
         return req
 
-    seq = _NUMERAL_SEQ_RE.search(chord_text)
+    seq = _NUMERAL_SEQ_RE.search(chord_text) or (settings.V2 and _NUMERAL_SPACE_SEQ_RE.search(chord_text))
     if seq and not chords and req.key:
         chords = numerals_to_chords(seq.group(0), req.key) or []
     ask = _NUMERAL_ASK_RE.search(chord_text)
@@ -927,6 +1103,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
                 and _CHORD_WORD_RE.search(t) and not misspelled_music_words(t) and not is_pure_greeting(t):
             # "chords", "asdf chords": the word "chord" alone is not a question, so no model call
             rest = _CHORD_WORD_RE.sub(" ", t)
+            if find_mood(t):  # "gimme dat sad vibe chords": a progression with that mood
+                req.intent, req.mood = "progression_generation", find_mood(t)
+                return req
             if not (_MUSIC_RE.search(rest) or _QUESTION_CLAUSE_RE.search(rest) or (has_last and is_follow_up(t))):
                 return Request(intent="help", topic="unreadable", junk=junk)
     return req

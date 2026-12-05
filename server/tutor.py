@@ -45,7 +45,7 @@ from engine import TEACHER_PROMPT, teacher_prompt  # noqa: F401
 from glossary import GLOSSARY, suggestions_for
 from intent import (MOOD_WORDS, find_key, has_non_latin, infer_key, is_pure_greeting, misspelled_music_words,
                     numerals_to_chords, read_request, without_long_quotes)
-from intent import MAJOR_TONICS, MINOR_TONICS
+from intent import MAJOR_TONICS, MINOR_TONICS, numeral_chord
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
@@ -73,6 +73,11 @@ ENGLISH_ONLY_TEXT = ("Sorry, I can only answer in English. I'm FretBot, and I te
                      "theory in English. You can ask me, for example:\n\n"
                      "- Give me a chord progression in A minor\n"
                      "- Show me an Am chord")
+# Version 2: "Am I playing it right?" FretBot cannot hear the guitar, so it says how to check. No model.
+CHECK_PLAYING_TEXT = ("I can't hear your guitar, but you can check it yourself. Play each string of the chord one at a "
+                      "time: every note should ring clearly. If a note buzzes, press a little harder, just behind the "
+                      "fret. If a note sounds dead, curl your finger so it doesn't touch the string next to it. Ask me "
+                      "\"Show me G\" (or any chord) to compare your fingers with the diagram.")
 # Version 2: a chord name with symbols or numbers stuck to it ($"#1*#Am, Am123), or the word "chord" with no question.
 UNREADABLE_TEXT = ("I couldn't read that chord name. I can only use the 60 chords in my list, written like G, Am, C#m, "
                    "F#m7, Bb or D/F#. You can ask me, for example:\n\n"
@@ -904,11 +909,25 @@ def do_lookup(req, model=None, user_text="", **_):
         return with_teacher_note(out, model, user_text, what, chord_facts(chords), chords)
     chord = req.chords[0]
     text = lookup_text(chord)
+    if settings.V2 and req.chord_ask == "position":  # "What is the second chord?" after a progression
+        place = {0: "first", -1: "last"}.get(int(req.numeral), ["first", "second", "third", "fourth", "fifth", "sixth",
+                                                                "seventh", "eighth"][int(req.numeral)])
+        num = tf.chord_numeral(chord, req.key) if req.key else None
+        text = f"The {place} chord is {chord}" + (f", the {num} chord in {req.key}" if num else "") + f".\n\n{text}"
+    elif settings.V2 and req.chord_ask == "progression":  # "show me how to play it" after a progression
+        others = [c for c in req.must_include if c != chord]
+        text = (f"Here is the first chord of your progression, {chord}." + (
+            f" Tap {ap._join(others)} below to see the others." if others else "") + f"\n\n{text}")
+    elif settings.V2 and (req.chord_ask or "").startswith("already_"):  # "the minor one" after Bm
+        word = req.chord_ask.split("_", 1)[1]
+        text = f"{chord} is already a {word} chord, so here it is again.\n\n{text}"
     if settings.V2 and req.chord_ask == "key":  # "What key is Bm in?": the answer first, then the shape
         text = f"{chord_key_text(chord)}\n\n{text}"
     elif settings.V2 and req.chord_ask == "level" and cl.level_info(chord):  # "Is Bm a hard chord?"
         text = f"{chord_level_text(chord)}\n\n{text}"
     related = related_chords(chord)
+    if settings.V2 and req.chord_ask == "progression":
+        related = [c for c in req.must_include if c != chord]
     out = {"status": "ok", "key": None, "explanation": text, "text": text, "progression": [chord],
            "roman_numerals": [], "related": related, "retry_count": 0, "report": {"source": "chord dictionary"}}
     what = f"FretBot shows them how to play {chord} on the fretboard."
@@ -1320,6 +1339,9 @@ def do_explanation(req, model, user_text, **_):
         note = f"\n\n(You did not name a key, so I read these chords in {key}.)"
     if kind == "role" and req.focus not in prog:
         kind = "function"
+    if settings.V2 and req.topic == "changed_chord":  # "change the third chord"
+        old, new = req.term.split(">")
+        note += f"\n\nI changed {old} to {new}. Both do the same kind of job in {key}, so the progression still works."
     text, report, retries, status = explain(model, key, prog, user_text)
     report["question_type"] = kind
     nums = m21g.roman_numerals(prog, key)
@@ -1751,6 +1773,36 @@ def outside_list_reply(chord):
                 suggestions=[f"Show me {near}"])
 
 
+def numeral_of_key_reply(req):
+    """Version 2: "What is the V of G?", "What is the bVII in D?", "chord number 5 in G": the chord from the theory
+    code, no model. A wrong claim in the question ("Bm is the V of G") is corrected first."""
+    key, numeral = req.key, req.numeral
+    chord = numeral_chord(numeral, key)
+    plain = re.sub(r"(maj7|7)$", "", numeral).rstrip("°")
+    if (plain, key.split()[1]) in (("vii", "major"), ("ii", "minor")):
+        chord = None  # this step of the scale makes a diminished chord, not a minor one
+    if chord is None:  # the 7th step of a major key (or the 2nd of a minor key) makes a diminished chord
+        root = tf.CHORD_PARTS_RE.match(numeral_chord(plain, key)).group(1)
+        return fixed_reply(f"In {key}, the {plain} chord is {root}dim ({root} diminished). Diminished chords are not in my list "
+                           "of 60 beginner chords, so I don't teach it yet.", {"source": "theory", "numeral": numeral})
+    job = tf.role(chord, key)[2]
+    inside = tf.in_key(chord, key)
+    text = f"In {key}, the {numeral} chord is {chord}: {job}." if inside else         f"In {key}, the {numeral} chord is {chord}. It is outside the key: {tf.strip_outside(job)}."
+    if req.chords:
+        said = req.chords[0]
+        if chord_library.chord_sound(said) != chord_library.chord_sound(chord):
+            actual = tf.chord_numeral(said, key)
+            where = f"In {key}, {said} is the {actual} chord." if tf.in_key(said, key) else f"{said} is not in {key}."
+            text = f"Not quite: {said} is not the {numeral} of {key}. {where} {text}"
+    report = {"source": "theory", "numeral": numeral, "chord": chord}
+    if not chord_library.in_study(chord):
+        near = chord_library.nearest_study_chord(chord)
+        text += f" {chord} is not in my list of 60 chords" + (f", so try {near} instead." if near else ".")
+        return dict(fixed_reply(text, report), key=key)
+    return dict(fixed_reply(text, report), key=key, progression=[chord], related=related_chords(chord),
+                display=chord, intent="concept")
+
+
 def do_help(req, user_text="", model=None, last=None, **_):
     """A greeting or a guitar message with no task: a fixed welcome, no model. A chord outside the beginner dictionary
     ("Cadd9") gets the simple chord on the same root instead."""
@@ -1758,6 +1810,8 @@ def do_help(req, user_text="", model=None, last=None, **_):
         return fixed_reply(ENGLISH_ONLY_TEXT, {"source": "fixed text", "topic": "english_only"})
     if req.topic == "unreadable":
         return fixed_reply(UNREADABLE_TEXT, {"source": "fixed text", "topic": "unreadable", "junk": req.junk})
+    if req.topic == "check_playing" and settings.V2:
+        return fixed_reply(CHECK_PLAYING_TEXT, {"source": "fixed text", "topic": "check_playing"})
     if req.topic == "start":
         return fixed_reply(START_TEXT, {"source": "fixed text", "topic": "start"})
     if req.topic == "confused":
@@ -1769,6 +1823,12 @@ def do_help(req, user_text="", model=None, last=None, **_):
         return fixed_reply(text, {"source": "fixed text", "topic": "unknown_term"})
     if req.unsupported and settings.V2:
         return outside_list_reply(req.unsupported[0])
+    if req.advice == "numeral_of_key" and settings.V2:
+        return numeral_of_key_reply(req)
+    if req.advice == "no_such_chord" and settings.V2:
+        text = (f"Your last progression has only {len(req.chords)} chords: {' – '.join(req.chords)}. "
+                "Ask me about one of them, for example \"What is the second chord?\"")
+        return fixed_reply(text, {"source": "fixed text", "topic": "no_such_chord"})
     if req.advice and settings.V2 and model is not None:
         return do_advice(req, model, user_text, last)
     if not req.unsupported:

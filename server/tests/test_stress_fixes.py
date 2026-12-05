@@ -91,3 +91,123 @@ def test_more_than_8_chords_says_the_last_8_were_used(client):
 def test_a_length_the_answer_cannot_give_is_said(client, message):
     d = ask(client, message)
     assert "My beginner progressions have 3 to 8 chords" in d["text"]
+
+
+# ---- part 2: numerals, positions in the last progression, typos, capitals, Taglish ------------------------------------
+
+@pytest.mark.parametrize("message,chord", [("What is the V of Eb?", "Bb"), ("Which chord is the IV of F#?", "B"),
+                                           ("What is the bVII in D?", "C"), ("What is the ii chord in A major?", "Bm"),
+                                           ("what is chord number 5 in G", "D"), ("What is the V of A minor?", "E")])
+def test_a_numeral_of_a_key_is_answered_from_the_theory_code(client, message, chord):
+    d = ask(client, message)
+    assert d["model"] == "none" and d["displayChord"] == chord, (message, d["text"])
+    assert f"chord is {chord}" in d["text"]
+
+
+def test_a_wrong_numeral_claim_is_corrected(client):
+    d = ask(client, "Explain why Bm is the V of G")
+    assert "Not quite: Bm is not the V of G major. In G major, Bm is the iii chord." in d["text"]
+    assert d["displayChord"] == "D"
+
+
+@pytest.mark.parametrize("message", ["What is the vii in C?", "what is chord number 7 in C"])
+def test_the_diminished_step_is_named_and_not_taught(client, message):
+    d = ask(client, message)
+    assert "Bdim (B diminished)" in d["text"] and "Bm" not in d["text"]
+
+
+@pytest.mark.parametrize("message,chords", [("Explain I V vi IV in E", ["E", "B", "C#m", "A"]),
+                                            ("Explain ii V I in Bb", ["Cm", "F", "Bb"])])
+def test_numerals_with_spaces_are_read_as_a_progression(message, chords):
+    req = read_request(message)
+    assert req.intent == "progression_explanation" and req.chords == chords
+
+
+def test_the_job_of_a_numeral_keeps_its_route():
+    assert read_request("What is the job of the V chord in G major?").intent == "progression_explanation"
+
+
+LAST_G = {"kind": "progression", "key": "G major", "progression": ["G", "D", "C", "G"]}
+
+
+@pytest.mark.parametrize("message,chord", [("what is the second chord?", "D"), ("what is the last one?", "G"),
+                                           ("how do I play the first chord?", "G"), ("the third one", "C")])
+def test_a_chord_of_the_last_progression_by_its_place(message, chord):
+    req = read_request(message, LAST_G)
+    assert req.intent == "chord_lookup" and req.chords == [chord]
+
+
+def test_the_place_of_a_chord_is_said(client):
+    first = ask(client, "Give me a progression in G major")
+    d = ask(client, "what is the second chord?", first["session_id"])
+    second = first["progression"][1]
+    assert d["displayChord"] == second and d["text"].startswith(f"The second chord is {second}")
+
+
+def test_change_the_third_chord_keeps_the_job():
+    req = read_request("change the third chord", LAST_G)
+    assert req.intent == "progression_explanation" and req.chords[2] != "C" and req.chords[:2] == ["G", "D"]
+    assert tutor.tf.role(req.chords[2], "G major")[3] == tutor.tf.role("C", "G major")[3]
+
+
+def test_show_me_how_to_play_it_after_a_progression():
+    req = read_request("show me how to play it", LAST_G)
+    assert req.intent == "chord_lookup" and req.chords == ["G"]
+
+
+def test_a_place_past_the_end_says_so(client):
+    first = ask(client, "Give me a progression in G major")
+    d = ask(client, "what is the eighth chord?", first["session_id"])
+    if len(first["progression"]) < 8:
+        assert "has only" in d["text"]
+
+
+@pytest.mark.parametrize("message,intent,chords", [("show me a g chrod", "chord_lookup", ["G"]),
+                                                   ("SHOW ME A C CHORD", "chord_lookup", ["C"]),
+                                                   ("EXPLAIN G D EM C", "progression_explanation", ["G", "D", "Em", "C"])])
+def test_typos_and_capitals_are_read(message, intent, chords):
+    req = read_request(message)
+    assert req.intent == intent and req.chords == chords
+
+
+def test_all_capitals_keep_the_key():
+    req = read_request("GIVE ME A PROGRESSION IN E MINOR")
+    assert req.intent == "progression_generation" and req.key == "E minor"
+
+
+def test_sad_chords_slang_asks_for_a_sad_progression():
+    req = read_request("gimme dat sad vibe chords bro")
+    assert req.intent == "progression_generation" and req.mood == "sad"
+
+
+def test_taglish_with_no_chord_gets_the_english_only_reply(client):
+    assert ask(client, "Anong chord ang madali?")["text"] == tutor.ENGLISH_ONLY_TEXT
+
+
+def test_taglish_with_a_chord_still_shows_it(client):
+    assert ask(client, "pa-help naman sa G chord")["displayChord"] == "G"
+
+
+def test_am_i_playing_it_right_is_not_the_chord_am(client):
+    d = ask(client, "Am I playing it right?")
+    assert d["text"] == tutor.CHECK_PLAYING_TEXT
+
+
+def test_how_hard_is_barre_explains_barre_chords():
+    assert read_request("how hard is barre").intent == "concept"
+
+
+def test_too_hard_after_a_chord_asks_for_an_easier_chord():
+    req = read_request("it's too hard", {"kind": "lookup", "chord": "Bm"})
+    assert req.advice == "easier_chord" and req.chords == ["Bm"]
+
+
+def test_the_minor_one_after_a_minor_chord_says_it_is_already_minor(client):
+    first = ask(client, "Show me Bm")
+    d = ask(client, "what about the minor one", first["session_id"])
+    assert d["text"].startswith("Bm is already a minor chord") and d["displayChord"] == "Bm"
+
+
+def test_the_evaluated_version_keeps_the_old_routes(evaluated):
+    assert read_request("What is the V of Eb?").intent == "chord_lookup"
+    assert read_request("Explain I V vi IV in E").intent == "out_of_scope"
