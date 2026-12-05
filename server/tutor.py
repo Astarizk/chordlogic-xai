@@ -45,6 +45,7 @@ from engine import TEACHER_PROMPT, teacher_prompt  # noqa: F401
 from glossary import GLOSSARY, suggestions_for
 from intent import (MOOD_WORDS, find_key, has_non_latin, infer_key, is_pure_greeting, misspelled_music_words,
                     numerals_to_chords, read_request, without_long_quotes)
+from intent import MAJOR_TONICS, MINOR_TONICS
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
@@ -248,6 +249,29 @@ def chord_key(chord):
     return f"{root} {'minor' if q in ('m', 'm7') else 'major'}"
 
 
+# Version 2: "the open shapes Bb, F and Gm", "Bm (open)", "D (barre)": a shape claim about named chords
+_OPEN_LIST_RE = re.compile(rf"\bopen (?:chord )?shapes?,?\s+(?:of\s+|like\s+|such as\s+|for\s+)?"
+                           rf"((?:{tf.CHORD})(?:(?:,\s*|,?\s+and\s+)(?:{tf.CHORD}))*)(?![A-Za-z0-9#/])")
+_SHAPE_TAG_RE = re.compile(rf"(?<![A-Za-z0-9#/])({tf.CHORD}) \((open|barre)(?: chords?| shapes?)?\)")
+
+
+def named_shape_problems(text):
+    """Version 2: the open or barre claims about chords named in a list or in brackets that the dictionary says are
+    wrong. The easy F counts as a small barre, so it is left alone."""
+    problems = []
+    for m in _OPEN_LIST_RE.finditer(text):
+        for chord in tf.CHORD_RE.findall(m.group(1)):
+            if gc.shape(chord) and gc.shape(chord)["type"] != "open" and chord not in gc.EASIER:
+                problems.append({"type": "guitar_shape", "chord": chord, "said": "open", "truth": "barre",
+                                 "clause": m.group(0)})
+    for m in _SHAPE_TAG_RE.finditer(text):
+        chord, said = m.group(1), m.group(2)
+        if gc.shape(chord) and gc.shape(chord)["type"] != said and chord not in gc.EASIER:
+            problems.append({"type": "guitar_shape", "chord": chord, "said": said, "truth": gc.shape(chord)["type"],
+                             "clause": m.group(0)})
+    return problems
+
+
 def shape_problems(text, prog):
     """Wrong shape claims the rule engine does not read: "No barre chords are needed" when the progression has one, and
     "the barre chord D" or "D is a barre chord" when D is an open shape. No chords: nothing to compare with."""
@@ -269,6 +293,7 @@ def live_problems(text, prog):
 
     problems = shape_problems(text, prog)
     if settings.V2:
+        problems += named_shape_problems(text)
         for name in outside_study(text):
             problems.append(problem("outside_60_chords", name))
         if _OFF_TOPIC_RE.search(text):
@@ -822,6 +847,50 @@ def with_teacher_note(out, model, user_text, what, facts, chords, key=None):
     return out
 
 
+def keys_of_chord(chord, limit=4):
+    """[(key, numeral)] of the keys that have the chord, the key where it is home first, then the easy keys. Names are
+    compared by sound, so A# is found in Bb major. A slash chord is read as its main chord (D/F# as D)."""
+    main = chord.split("/")[0]
+    sound = chord_library.chord_sound(main)
+    found = []
+    for mode, tonics in (("major", MAJOR_TONICS), ("minor", MINOR_TONICS)):
+        for tonic in tonics:
+            key = f"{tonic} {mode}"
+            for name in tf.key_chord_names(key, tf.KEY_CHORDS) + tf.key_chord_names(key, tf.KEY_SEVENTHS):
+                if chord_library.chord_sound(name) == sound:
+                    found.append((key, tf.chord_numeral(name, key)))
+                    break
+    found = list(dict.fromkeys(found))
+    easy = DEFAULT_KEYS + SAD_DEFAULT_KEYS
+    found.sort(key=lambda kn: (kn[1].lstrip("b#").rstrip("maj7m7").upper() not in ("I",),
+                               kn[0] not in easy, kn[0].endswith("minor")))
+    return found[:limit]
+
+
+def chord_key_text(chord):
+    """Version 2: "What key is Bm in?" A chord is in more than one key: the keys from the theory code, no model."""
+    keys = keys_of_chord(chord)
+    if not keys:
+        return f"{chord} is not one of the main chords of any major or minor key, so it is used as a color chord."
+    parts = [f"{k} (its {n} chord)" for k, n in keys]
+    head = f"A chord is not in only one key. {chord} is in {ap._join(parts)}."
+    if "/" in chord:  # D/F# is D with another bass note, so it has D's keys
+        main, bass = chord.split("/")
+        head = (f"A chord is not in only one key. {chord} is {main} with {bass} in the bass, so it fits the keys of "
+                f"{main}: {ap._join(parts)}.")
+    home = [k for k, n in keys if n.rstrip("maj7m7").upper() == "I"]
+    if home:
+        head += f" It sounds most at home in {home[0]}, where {chord.split('/')[0]} is the home chord."
+    return head
+
+
+def chord_level_text(chord):
+    """Version 2: "Is Bm a hard chord?" The level from chord_levels.py and the shape from the dictionary, no model."""
+    info = cl.level_info(chord)
+    word = {1: "an easy chord", 2: "a good next-step chord", 3: "one of the harder chords"}[info["level"]]
+    return f"{chord} is {word}: Level {info['level']} ({info['label']}) in my list of 60. It is {info['why']}."
+
+
 def do_lookup(req, model=None, user_text="", **_):
     if req.chord_group == "list":
         return do_chord_list(req, model, user_text)
@@ -835,6 +904,10 @@ def do_lookup(req, model=None, user_text="", **_):
         return with_teacher_note(out, model, user_text, what, chord_facts(chords), chords)
     chord = req.chords[0]
     text = lookup_text(chord)
+    if settings.V2 and req.chord_ask == "key":  # "What key is Bm in?": the answer first, then the shape
+        text = f"{chord_key_text(chord)}\n\n{text}"
+    elif settings.V2 and req.chord_ask == "level" and cl.level_info(chord):  # "Is Bm a hard chord?"
+        text = f"{chord_level_text(chord)}\n\n{text}"
     related = related_chords(chord)
     out = {"status": "ok", "key": None, "explanation": text, "text": text, "progression": [chord],
            "roman_numerals": [], "related": related, "retry_count": 0, "report": {"source": "chord dictionary"}}
@@ -860,6 +933,15 @@ def start_on(prog, chord):
         return prog
     i = prog.index(chord)
     return prog[i:] + prog[:i]
+
+
+def key_spelling(chord, key):
+    """Version 2: the chord with the key's spelling ("Eb" in G# major -> "D#"). A chord outside the key stays as it is."""
+    sound = chord_library.chord_sound(chord)
+    for name in tf.key_chord_names(key, tf.KEY_CHORDS) + tf.key_chord_names(key, tf.KEY_SEVENTHS):
+        if chord_library.chord_sound(name) == sound:
+            return name
+    return chord
 
 
 def spelled_like(key, chords):
@@ -1085,6 +1167,20 @@ def use_asked_mood(req, key, prog, text, report):
     return text, f"\n\n{sentence}"
 
 
+# Version 2: "an 8 chord progression", "20 chords": how many chords the learner asked for
+_CHORD_COUNT_RE = re.compile(r"\b(\d{1,2})[- ]chords?\b", re.I)
+
+
+def length_note(user_text, prog):
+    """Version 2: when the learner asked for a number of chords the answer does not have, say so honestly. Beginner
+    progressions here have 3 to 8 chords (the training examples)."""
+    found = _CHORD_COUNT_RE.search(user_text)
+    if not settings.V2 or not found or int(found.group(1)) == len(prog):
+        return ""
+    return (f"\n\nYou asked for {found.group(1)} chords. My beginner progressions have {ap.PROG_MIN} to {ap.PROG_MAX} "
+            f"chords, so this one has {len(prog)}.")
+
+
 def do_generation(req, model, memory_records, user_text, last=None, **rest):
     if req.must_include:
         return generate_around(req, model, user_text, memory_records=memory_records, **rest)
@@ -1172,7 +1268,7 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
         if shown == prog:
             report["plain_chords"] = {"model_wrote": written, "shown": shown}
     explanation, mood_note = use_asked_mood(req, key, prog, answer["explanation"], report)
-    note = mood_note + note
+    note = mood_note + note + length_note(user_text, prog)
     text = f"Here is a beginner progression in {key}: {numerals_text(prog, nums)}.\n\n{explanation}{note}"
     return {"status": answer["status"], "key": key, "progression": prog, "roman_numerals": nums,
             "explanation": explanation, "text": text, "note": note, "retry_count": answer["retry_count"],
@@ -1361,7 +1457,11 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
     key, note = req.key, ""
     if not key:
         key, req.key_source = infer_key(so_far), "inferred"
+        if settings.V2:  # G# C# D# is read in G# major, not Ab major
+            key = spelled_like(key, so_far)
         note = f" (I read these chords in {key}.)"
+    if settings.V2 and len(req.chords) > len(so_far):  # "What comes after" 9 or more chords: the last 8 are used
+        note += f" (I used the last {len(so_far)} chords.)"
     genre, used_memory = req.genre, False
     if not genre:
         genre = memory.preferred_genre(memory_records)
@@ -1376,6 +1476,8 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
         why = "no readable chord"
     elif settings.V2 and not chord_library.in_study(pred):
         why = "outside_60_chords"
+    elif settings.V2 and chord_library.chord_sound(pred) == chord_library.chord_sound(so_far[-1]):
+        why = "same_as_last_chord"  # "after G# C# D#, play Eb" is D# again under another name
     else:
         problems = m21g.check_progression([pred], key)
         why = problems[0]["check"] if problems else None
@@ -1384,6 +1486,8 @@ def do_next_chord(req, model, memory_records, memory, user_text, **_):
         chords = tf.key_chord_names(key, tf.KEY_CHORDS)
         dominant = next(c for c in chords if tf.chord_numeral(c, key, seventh=False) in ("V", "v"))
         pred = dominant if so_far[-1] == chords[0] else chords[0]
+    if settings.V2:
+        pred = key_spelling(pred, key)
     prog = so_far + [pred]
     # the model also explains the chord it chose, as FretBot's teacher, with the facts of the whole progression
     text, expl_report, retries, expl_status = explain(

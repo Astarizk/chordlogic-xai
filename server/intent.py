@@ -182,6 +182,11 @@ _ANOTHER_RE = re.compile(r"\b(?:another|one more|different|new|again|else|simila
 # Version 2: "explain the progression", "explain these chords": the progression of the last answer
 _THE_PROGRESSION_RE = re.compile(r"\b(?:the|that|this|my|your|these|those) (?:progression|chords)\b", re.I)
 _CHORD_WORD_RE = re.compile(r"\bchords?\b", re.I)
+# Version 2: "What key is Bm in?", "Which key does G7 belong to?": a question about one chord's keys
+_WHAT_KEY_RE = re.compile(r"\b(?:what|which)\s+keys?\b", re.I)
+# Version 2: "Is Bm a hard chord?", "how hard is F", "what level is C#m": a question about one chord's level
+_HOW_HARD_RE = re.compile(r"\b(?:is|are)\b.*\b(?:hard|difficult|easy|tough|beginner)\b|"
+                          r"\bhow (?:hard|difficult|easy|tough)\b|\blevel\b", re.I)
 
 # Version 2 teacher advice. The model answers these with facts the program works out (tutor.do_advice).
 # "Bm is too hard. What can I play instead?": an easier chord with the same job
@@ -285,6 +290,7 @@ class Request:
     advice: str | None = None           # version 2 teacher advice: easier_chord, switch, learn_first, why_chord, need_key
     junk: list[str] = field(default_factory=list)  # version 2: words like $"#1*#Am that are not clean chord names
     another: bool = False               # version 2: "give me another one" after a progression (same key, new chords)
+    chord_ask: str | None = None        # version 2: a lookup that asks "key" (what key is it in) or "level" (is it hard)
 
 
 # Version 2: "c chord pls", "g7 chord": a chord name typed in lowercase, right before the word "chord". A lone "a" is
@@ -911,6 +917,8 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
             # "Give me another one" after a progression in G# major: a new one, still in G# major
             req.key, req.key_source, req.another = last.get("key"), "session", True
         req.junk = junk
+        if req.intent == "chord_lookup" and len(set(chords)) == 1 and not req.chord_group:
+            req.chord_ask = "key" if _WHAT_KEY_RE.search(t) else "level" if _HOW_HARD_RE.search(t) else None
         named = chords or req.key or req.must_include or req.subject or req.unsupported or req.chord_group
         if junk and not named and (req.intent != "out_of_scope" or any(re.search(r"[A-G]", j) for j in junk)):
             # only junk where a chord name should be: a fixed reply, no model
