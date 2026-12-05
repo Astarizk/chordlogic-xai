@@ -73,6 +73,22 @@ ENGLISH_ONLY_TEXT = ("Sorry, I can only answer in English. I'm FretBot, and I te
                      "theory in English. You can ask me, for example:\n\n"
                      "- Give me a chord progression in A minor\n"
                      "- Show me an Am chord")
+# Version 2 fixed replies for scope edges found in the stress test (no model: FretBot has no facts for these)
+OTHER_INSTRUMENT_TEXT = ("I only teach acoustic guitar chords, so I can't show {term} shapes. If you have a guitar nearby, "
+                         "ask me \"Show me a C chord\" and I'll light it up on the fretboard.")
+HISTORY_TEXT = ("I teach guitar chords and beginner music theory, not music history, so I'd rather not guess. You can "
+                "ask me, for example:\n\n- Show me a G chord\n- Give me a beginner chord progression in G major")
+LYRICS_TEXT = ("I can't write lyrics. I help with the chords under a song. Would you like a progression to write your "
+               "words over? For example: \"Give me a sad progression\".")
+SONG_TEXT = ("I can't teach the chords of a song, because I have no facts about songs and I don't want to give you "
+             "wrong chords. I can give you a beginner progression to practice instead, for example: \"Give me a pop "
+             "progression in G\".")
+CIRCLE_TEXT = ("The circle of fifths puts the 12 major keys in a circle, each one five notes above the last: C, G, D, "
+               "A, E, B, F#, Db, Ab, Eb, Bb, F and back to C. Keys next to each other share all but one note, so "
+               "their chords mix well. For a guitar beginner, the most useful part is that the keys with easy open "
+               "chords, C, G, D, A and E, sit right next to each other.")
+
+
 # Version 2: "Am I playing it right?" FretBot cannot hear the guitar, so it says how to check. No model.
 CHECK_PLAYING_TEXT = ("I can't hear your guitar, but you can check it yourself. Play each string of the chord one at a "
                       "time: every note should ring clearly. If a note buzzes, press a little harder, just behind the "
@@ -1735,6 +1751,10 @@ def advice_facts(req, last):
     numeral = m21g.roman_numerals([chord], key)[0] if chord in tf.key_chord_names(key, tf.KEY_CHORDS) else None
     fixed = f"In {key}, {chord} is the {numeral} chord. {SOUND_FACTS[q].capitalize()}." if numeral else \
         f"{chord} is not one of the chords of {key}. {SOUND_FACTS[q].capitalize()}."
+    if settings.V2 and not numeral:  # say what the chord does instead: its numeral and job from the theory code
+        num, _, job, _, _ = tf.role(chord, key)
+        fixed = (f"{chord} is not one of the chords of {key} ({ap._join(tf.key_chord_names(key, tf.KEY_CHORDS))}). "
+                 f"When it is used in {key}, it is the {num} chord, from outside the key: {tf.strip_outside(job)}.")
     return facts, [chord], key, fixed
 
 
@@ -1745,6 +1765,8 @@ def do_advice(req, model, user_text, last=None):
     if req.advice == "need_key":
         return fixed_reply(NEED_KEY_TEXT, {"source": "fixed text", "advice": "need_key"})
     facts, chords, key, fixed = advice_facts(req, last)
+    if req.advice == "why_chord" and not tf.in_key(chords[0], key):  # the model got these wrong in the stress test
+        return dict(fixed_reply(fixed, {"source": "theory", "advice": "why_chord"}), key=key, progression=chords)
     note, report = teacher_note(model, user_text, ADVICE_WHAT[req.advice], facts, chords, key)
     report = dict(report, route="advice", advice=req.advice)
     show = chords[1:] if req.advice == "easier_chord" and len(chords) > 1 else chords
@@ -1773,6 +1795,78 @@ def outside_list_reply(chord):
                 suggestions=[f"Show me {near}"])
 
 
+SCOPE_TOPICS = {"other_instrument": OTHER_INSTRUMENT_TEXT, "history": HISTORY_TEXT, "lyrics": LYRICS_TEXT,
+                "song": SONG_TEXT, "theory_circle": CIRCLE_TEXT}
+
+
+def transpose(chord, steps):
+    """The chord moved up by half steps, spelled with sharps: G up 2 -> A, Em up 2 -> F#m."""
+    root, q, bass = tf.CHORD_PARTS_RE.match(chord).groups()
+    new = tf.SHARP_SPELLING[(tf.PITCH_CLASS[root] + steps) % 12] + (q or "")
+    return new + (f"/{tf.SHARP_SPELLING[(tf.PITCH_CLASS[bass] + steps) % 12]}" if bass else "")
+
+
+def theory_reply(req):
+    """Version 2: theory questions with an answer worked out by the program (parallel keys, capo, modulation,
+    secondary dominants). No model."""
+    report = {"source": "theory", "topic": req.topic}
+    if req.topic == "theory_parallel":
+        tonic, mode = req.key.split()
+        other = "minor" if req.term == "minor" else "major"
+        target = f"{tonic} {other}"
+        if target == req.key:
+            text = f"{req.key} is already a {other} key. Its parallel {'major' if other == 'minor' else 'minor'} is " \
+                   f"{tonic} {'major' if other == 'minor' else 'minor'}."
+        else:
+            chords = [c for c in tf.key_chord_names(target, tf.KEY_CHORDS)]
+            text = (f"The parallel {other} of {req.key} is {target}. It has the same home note, {tonic}, but other notes, "
+                    f"so its chords are different: {ap._join(list(dict.fromkeys(chords)))}. The relative "
+                    f"{other} key is the one that shares the notes instead: for {req.key} it is {related_key(req.key)}.")
+        return dict(fixed_reply(text, report), key=req.key)
+    if req.topic == "theory_capo":
+        shape, fret = req.chords[0], int(req.numeral)
+        sounds = transpose(shape, fret)
+        key = chord_key(sounds)
+        examples = [c for c in tf.key_chord_names(chord_key(shape), tf.KEY_CHORDS)[:4]]
+        pairs = ", ".join(f"{c} sounds as {transpose(c, fret)}" for c in examples)
+        text = (f"With a capo on fret {fret}, every shape sounds {fret} half steps higher. So {shape} shapes put you in "
+                f"{key}: {pairs}. You keep the easy fingers and the song is higher.")
+        return dict(fixed_reply(text, report), key=key)
+    if req.topic == "theory_modulation":
+        if len(req.chords) == 2 or req.key:
+            new_home = req.key or chord_key(req.chords[1])
+            pivot = numeral_chord("V", new_home)
+            text = (f"Modulation means moving to a new key, so a new chord becomes home. To move to {new_home}, play its "
+                    f"V chord, {pivot}, and then land on {new_home.split()[0]}{'m' if new_home.endswith('minor') else ''}. "
+                    f"{pivot} pulls strongly to the new home, so the ear accepts the change.")
+        else:
+            text = ("Modulation means moving to a new key in the middle of a piece, so a new chord becomes home. The "
+                    "easy way: play the V chord of the new key, then land on its home chord. Ask me, for example, "
+                    "\"How do I modulate from C to G?\"")
+        return fixed_reply(text, report)
+    if req.topic == "theory_secondary":
+        text = ("A secondary dominant is the V chord of a chord that is not home. It borrows the pull of a V chord to "
+                "lead strongly into another chord of the key.")
+        if req.chords and req.key:
+            chord = req.chords[0]
+            root, q, _ = tf.CHORD_PARTS_RE.match(chord).groups()
+            target_root = tf.SHARP_SPELLING[(tf.PITCH_CLASS[root] - 7) % 12]
+            targets = [c for c in tf.key_chord_names(req.key, tf.KEY_CHORDS)
+                       if chord_library.chord_sound(c.rstrip("m")) == chord_library.chord_sound(target_root)]
+            if (q or "") in ("", "7") and targets and not tf.in_key(chord, req.key):
+                target = targets[0]
+                text += (f" Yes, {chord} is one in {req.key}: it is the V of {target} (the "
+                         f"{tf.chord_numeral(target, req.key)} chord). {chord} is not in {req.key}, but it leads "
+                         f"strongly to {target}.")
+            elif tf.in_key(chord, req.key):
+                text += f" {chord} is already a chord of {req.key} (its {tf.chord_numeral(chord, req.key)}), so it " \
+                        "is not a secondary dominant there."
+            else:
+                text += f" {chord} is not a secondary dominant in {req.key}."
+        return fixed_reply(text, report)
+    return fixed_reply(NOT_SURE_TEXT, report)
+
+
 def numeral_of_key_reply(req):
     """Version 2: "What is the V of G?", "What is the bVII in D?", "chord number 5 in G": the chord from the theory
     code, no model. A wrong claim in the question ("Bm is the V of G") is corrected first."""
@@ -1790,7 +1884,9 @@ def numeral_of_key_reply(req):
     text = f"In {key}, the {numeral} chord is {chord}: {job}." if inside else         f"In {key}, the {numeral} chord is {chord}. It is outside the key: {tf.strip_outside(job)}."
     if req.chords:
         said = req.chords[0]
-        if chord_library.chord_sound(said) != chord_library.chord_sound(chord):
+        if chord_library.chord_sound(said) == chord_library.chord_sound(chord):
+            text = f"Yes. {text}"
+        elif chord_library.chord_sound(said) != chord_library.chord_sound(chord):
             actual = tf.chord_numeral(said, key)
             where = f"In {key}, {said} is the {actual} chord." if tf.in_key(said, key) else f"{said} is not in {key}."
             text = f"Not quite: {said} is not the {numeral} of {key}. {where} {text}"
@@ -1810,6 +1906,11 @@ def do_help(req, user_text="", model=None, last=None, **_):
         return fixed_reply(ENGLISH_ONLY_TEXT, {"source": "fixed text", "topic": "english_only"})
     if req.topic == "unreadable":
         return fixed_reply(UNREADABLE_TEXT, {"source": "fixed text", "topic": "unreadable", "junk": req.junk})
+    if settings.V2 and req.topic in SCOPE_TOPICS:
+        text = SCOPE_TOPICS[req.topic].format(term=req.term)
+        return fixed_reply(text, {"source": "fixed text", "topic": req.topic})
+    if settings.V2 and req.topic and req.topic.startswith("theory_"):
+        return theory_reply(req)
     if req.topic == "check_playing" and settings.V2:
         return fixed_reply(CHECK_PLAYING_TEXT, {"source": "fixed text", "topic": "check_playing"})
     if req.topic == "start":

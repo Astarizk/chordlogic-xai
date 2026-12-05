@@ -211,3 +211,64 @@ def test_the_minor_one_after_a_minor_chord_says_it_is_already_minor(client):
 def test_the_evaluated_version_keeps_the_old_routes(evaluated):
     assert read_request("What is the V of Eb?").intent == "chord_lookup"
     assert read_request("Explain I V vi IV in E").intent == "out_of_scope"
+
+
+# ---- part 3: scope edges and theory questions with a worked-out answer -----------------------------------------------
+
+@pytest.mark.parametrize("message,text", [("Wonderwall chords", "SONG_TEXT"), ("Give me the chords of Let It Be", "SONG_TEXT"),
+                                          ("Who invented the guitar?", "HISTORY_TEXT"),
+                                          ("Write me lyrics for a sad song", "LYRICS_TEXT"),
+                                          ("Explain the circle of fifths", "CIRCLE_TEXT")])
+def test_scope_edges_get_a_fixed_reply_with_no_model(client, message, text):
+    d = ask(client, message)
+    assert d["model"] == "none" and d["text"] == getattr(tutor, text)
+
+
+@pytest.mark.parametrize("message,instrument", [("How do I play piano chords?", "piano"),
+                                                ("Teach me ukulele chords", "ukulele")])
+def test_another_instrument_is_named_in_the_reply(client, message, instrument):
+    d = ask(client, message)
+    assert d["model"] == "none" and f"can't show {instrument} shapes" in d["text"]
+
+
+@pytest.mark.parametrize("message", ["Barre chords", "Easy chords", "Minor chords", "Show me the chords of G major",
+                                     "What are the chords in A minor?"])
+def test_chord_lists_are_not_read_as_songs(client, message):
+    assert ask(client, message)["text"] != tutor.SONG_TEXT
+
+
+def test_the_parallel_minor_keeps_the_home_note(client):
+    d = ask(client, "What is the parallel minor of D major?")
+    assert d["text"].startswith("The parallel minor of D major is D minor.") and "it is B minor" in d["text"]
+
+
+def test_capo_and_shapes_give_the_real_key(client):
+    d = ask(client, "Capo 2, G shapes, what key am I in?")
+    assert "put you in A major" in d["text"] and "G sounds as A" in d["text"]
+
+
+def test_modulation_uses_the_v_of_the_new_key(client):
+    d = ask(client, "How do I modulate from C to G?")
+    assert "To move to G major, play its V chord, D" in d["text"]
+
+
+def test_a_secondary_dominant_is_worked_out(client):
+    d = ask(client, "What is a secondary dominant? Is A7 one in G?")
+    assert "Yes, A7 is one in G major: it is the V of D" in d["text"]
+
+
+def test_a_job_question_about_a_key_is_answered(client):
+    d = ask(client, "Is E major the dominant of A minor?")
+    assert d["text"].split("\n\n")[-1].startswith("Yes. In A minor, the V chord is E")
+
+
+@pytest.mark.parametrize("message,num", [("Why is Bb in C major?", "bVII"), ("Why is F# in C major?", "#IV")])
+def test_a_chord_outside_the_key_gets_the_program_fact_and_no_model(client, message, num):
+    d = ask(client, message)
+    assert d["model"] == "none" and "is not one of the chords of C major" in d["text"] and f"the {num} chord" in d["text"]
+    assert "tonic" not in d["text"]
+
+
+@pytest.mark.parametrize("key_text", ["A minor", "Am"])
+def test_the_minor_key_word_is_read_whole(client, key_text):
+    assert "In A minor, the V chord is E" in ask(client, f"What is the V of {key_text}?")["text"]

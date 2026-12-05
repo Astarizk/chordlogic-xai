@@ -721,7 +721,7 @@ def asks_to_build_with(text, chords, explain):
 _NUMERAL_SPACE_SEQ_RE = re.compile(rf"(?<![A-Za-z#]){NUMERAL}(?:\s+{NUMERAL}){{2,}}(?![A-Za-z0-9#])")
 # "the V of G", "bVII in D", "the ii chord in A major", "Which chord is the IV of F#?"
 _NUMERAL_OF_KEY_RE = re.compile(rf"(?<![A-Za-z#])({NUMERAL})\s+(?:chord\s+)?(?:of|in)\s+(?:the\s+key\s+of\s+)?"
-                                rf"([A-G][#b]?)(?:\s*(m|(?i:minor|major)))?(?![A-Za-z0-9#])")
+                                rf"([A-G][#b]?)(?:\s*((?i:minor|major)|m(?![A-Za-z])))?(?![A-Za-z0-9#])")
 # "chord number 5 in G", "the 4th chord of D", "chord 5 in A minor"
 _DEGREE_OF_KEY_RE = re.compile(r"\bchord\s+(?:number\s+|no\.?\s*|#)?([1-7])\b|\b([1-7])(?:st|nd|rd|th)\s+chord\b", re.I)
 # "the second chord", "the last one", "the first chord": a chord of the last progression
@@ -821,11 +821,97 @@ def replacement_chord(chord, key, prog):
     return same[0] if same else None
 
 
+# Scope edges: other instruments, history, lyrics and songs get their own fixed reply (FretBot has no facts for them)
+_OTHER_INSTRUMENT_RE = re.compile(r"\b(?:piano|keyboards?|ukuleles?|uke|bass guitars?|electric bass|violins?|drums?|"
+                                  r"flutes?|saxophones?|trumpets?|cellos?|harps?|banjos?|mandolins?)\b", re.I)
+_HISTORY_RE = re.compile(r"\bwho (?:invented|made|created|discovered)\b|\bhistory of\b|\binvent(?:ed|ion) of\b|"
+                         r"\bwhen was\b.*\binvented\b", re.I)
+_LYRICS_RE = re.compile(r"\blyrics?\b|\bpoems?\b", re.I)
+_KNOWN_SONG_RE = re.compile(r"\b(?:wonderwall|let it be|hallelujah|stairway to heaven|despacito|perfect by|"
+                            r"knockin'? on heaven'?s door|hotel california|yesterday by)\b", re.I)
+_SONG_TITLE_RE = re.compile(r"\b(?:chords?|tabs?)\s+(?:of|for|to)\s+(?:the\s+song\s+)?"
+                            r"(?!(?:A|An|The|My|This|That|Your)\b)(?![A-G][#b]?(?:maj7|m7|m|7)?(?![A-Za-z]))[A-Z][a-z']+|"
+                            r"\bsongs?\s+(?:by|called|named)\b")
+_TITLE_CHORDS_RE = re.compile(r"^\s*((?:[A-Z][a-z']+\s+){1,4})chords?\s*[?.!]*\s*$")
+# Theory words with a fixed answer worked out by the program
+_PARALLEL_RE = re.compile(r"\bparallel (major|minor)\b(?:\s+(?:key\s+)?(?:of|for|to)\s+([A-G][#b]?)(?:\s*(minor|major|m(?![A-Za-z])))?)?",
+                          re.I)
+_CAPO_RE = re.compile(r"\bcapo\b(?:\s+(?:on|at))?(?:\s+(?:the\s+)?(?:fret\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+fret)?)", re.I)
+_CIRCLE_RE = re.compile(r"\bcircle of (?:fifths|5ths|fourths|4ths)\b", re.I)
+_MODULATE_RE = re.compile(r"\bmodulat\w*\b|\bchange (?:the )?key\b|\bkey change\b", re.I)
+_SECONDARY_RE = re.compile(r"\bsecondary dominants?\b", re.I)
+# "Is E major the dominant of A minor?": the job word, then the key
+_FUNCTION_OF_KEY_RE = re.compile(r"\b(dominant|subdominant|tonic|home chord)\s+(?:chord\s+)?(?:of|in)\s+(?:the\s+key\s+of\s+)?"
+                                 r"([A-G][#b]?)(?:\s*((?i:minor|major)|m(?![A-Za-z])))?(?![A-Za-z0-9#])", re.I)
+FUNCTION_NUMERALS = {"major": {"dominant": "V", "subdominant": "IV", "tonic": "I", "home chord": "I"},
+                     "minor": {"dominant": "V", "subdominant": "iv", "tonic": "i", "home chord": "i"}}
+
+
+def is_song_request(t):
+    """"Wonderwall chords", "the chords of Let It Be", "a song by ...": a song FretBot has no facts about."""
+    if _KNOWN_SONG_RE.search(t) or _SONG_TITLE_RE.search(t):
+        return True
+    title = _TITLE_CHORDS_RE.match(t)
+    if not title:
+        return False
+    words = title.group(1).lower().split()
+    known = set(clw.CHORD_WORDS) | set(clw.LIST_WORDS) | set(clw.OTHER_OK_WORDS) | set(_FILLER_WORDS) | set(MOOD_WORDS)
+    for group in (*clw.LEVEL_WORDS.values(), *clw.TYPE_WORDS.values(), *clw.SHAPE_WORDS.values()):
+        known.update(w for phrase in group for w in phrase.split())
+    return not any(w in known or _MUSIC_RE.search(w) or tf.CHORD_RE.fullmatch(w.capitalize()) for w in words)
+
+
+def read_scope_and_theory(t, chords, keys):
+    """Version 2: scope edges and theory words with a fixed answer. Returns a Request, or None."""
+    if _OTHER_INSTRUMENT_RE.search(t):
+        return Request(intent="help", topic="other_instrument", term=_OTHER_INSTRUMENT_RE.search(t).group(0).lower())
+    if _HISTORY_RE.search(t):
+        return Request(intent="help", topic="history")
+    if _LYRICS_RE.search(t):
+        return Request(intent="help", topic="lyrics")
+    if is_song_request(t):
+        return Request(intent="help", topic="song")
+    if (par := _PARALLEL_RE.search(t)) and (par.group(2) or keys):
+        if par.group(2):
+            mode = "minor" if (par.group(3) or "").lower() in ("m", "minor") else "major"
+            key = _key_name(par.group(2)[0], par.group(2)[1:], mode)
+        else:
+            key = keys[0][0]
+        if key:
+            return Request(intent="help", topic="theory_parallel", key=key, term=par.group(1).lower())
+    if (capo := _CAPO_RE.search(t)) and (chords or keys):
+        shape = chords[0] if chords else tf.key_chord_names(keys[0][0], tf.KEY_CHORDS)[0]
+        return Request(intent="help", topic="theory_capo", chords=[shape], numeral=capo.group(1))
+    if _CIRCLE_RE.search(t):
+        return Request(intent="help", topic="theory_circle")
+    if _MODULATE_RE.search(t):
+        return Request(intent="help", topic="theory_modulation", chords=chords[:2],
+                       key=keys[-1][0] if keys else None)
+    if _SECONDARY_RE.search(t):
+        return Request(intent="help", topic="theory_secondary", chords=chords[:1], key=keys[0][0] if keys else None)
+    if fun := _FUNCTION_OF_KEY_RE.search(t):
+        mode = "minor" if (fun.group(3) or "").lower() in ("m", "minor") else "major"
+        key = _key_name(fun.group(2)[0], fun.group(2)[1:], mode)
+        if key:
+            numeral = FUNCTION_NUMERALS[mode][fun.group(1).lower()]
+            before = t[:fun.start()]
+            claimed = find_chords(without_keys(before, find_keys(before)))
+            named_key = find_keys(before)
+            if not claimed and named_key:  # "Is E major the dominant ..." names the chord E
+                claimed = [tf.key_chord_names(named_key[0][0], tf.KEY_CHORDS)[0]]
+            return Request(intent="help", advice="numeral_of_key", key=key, key_source="text", numeral=numeral,
+                           chords=claimed[:1])
+    return None
+
+
 def read_v2_asks(t, chords, last, has_last, last_kind, last_chord):
     """Version 2 questions that need their own route, found in the stress test. Returns a Request, or None."""
     words = set(re.findall(r"[a-z]+", t.lower()))
     if not chords and len(words & _TAGALOG_WORDS) >= 2:
         return Request(intent="help", topic="english_only")
+    special = read_scope_and_theory(t, chords, find_keys(t))
+    if special:
+        return special
     # "What is the V of G?", "Explain why Bm is the V of G", "What is the bVII in D?"
     if re.search(r"\bam i (?:playing|doing|holding|strumming)\b", t, re.I):  # "Am I playing it right?"
         return Request(intent="help", topic="check_playing")
