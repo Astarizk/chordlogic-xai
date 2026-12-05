@@ -166,6 +166,8 @@ class SessionMemory:
         st["turns"].append({"role": role, "content": content, "turn": st["turn_no"], "answer": answer})
         if answer and answer.get("progression"):
             st["last"] = {"key": answer["key"], "progression": list(answer["progression"]), "kind": "progression"}
+            if answer.get("picked"):  # version 2: the chord a "What comes after" answer chose, for "why that one?"
+                st["last"]["picked"] = answer["picked"]
         elif answer and answer.get("concept"):  # "What does it do?" follows on from the last term explained
             st["last"] = dict(st["last"] or {}, concept=list(answer["concept"]), kind="concept")
         elif answer and answer.get("lookup"):  # "How about D?" follows on from the last chord shown

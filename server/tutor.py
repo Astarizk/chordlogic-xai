@@ -371,9 +371,12 @@ def drop_wrong_tips(text, question_input, key, prog):
     answer. Returns (text, dropped). The rest must pass every check and still explain something (at least
     MIN_SENTENCES_LEFT sentences); otherwise the answer comes back unchanged and is rejected as before."""
     keep, dropped = [], []
+    # Version 2: a side sentence about a chord that is not in the progression ("Next, find D, the V chord") is dropped
+    # too, so the rest of a good answer is not thrown away for it.
+    can_drop = _TIP_PROBLEMS | ({"invented_chord"} if settings.V2 else set())
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         kinds = {p.get("type", p.get("check")) for p in all_problems(sentence, question_input, key, prog)}
-        if kinds and kinds <= _TIP_PROBLEMS:
+        if kinds and kinds <= can_drop:
             dropped.append(sentence)
         else:
             keep.append(sentence)
@@ -1075,6 +1078,15 @@ def only_open_chords(text, last_prog):
     """"Make it easier": a written progression with a barre chord, or the same chords as before, comes back empty,
     so the pipeline's check rejects it and the model tries again (then the Safe Default)."""
     prog = ap.read_progression(text)
+    if prog and any(gc.shape(c) is None or gc.shape(c)["type"] != "open" for c in prog):
+        # Am - F - C - G: the barre chord F is left out. If 3 different open chords are left, that list is used.
+        kept = []
+        for c in prog:
+            if gc.shape(c) and gc.shape(c)["type"] == "open" and (not kept or kept[-1] != c):
+                kept.append(c)
+        if len(set(kept)) >= ap.MIN_DISTINCT and ap.PROG_MIN <= len(kept) <= ap.PROG_MAX and kept != last_prog:
+            log.info("left out barre chords: %s -> %s", prog, kept)
+            return " " + json.dumps(kept) + "]".join(text.split("]")[1:])
     if prog and (any(gc.shape(c) is None or gc.shape(c)["type"] != "open" for c in prog) or prog == last_prog):
         log.info("rejected try ['not_easier']: %s", prog)
         return ""
@@ -1340,7 +1352,21 @@ def explain(model, key, prog, instruction):
     return text, report, max(0, len(rejected) + (source == "model") - 1), ("ok" if source == "model" else "safe_default")
 
 
-def do_explanation(req, model, user_text, **_):
+def picked_reason(req, last, key, prog):
+    """Version 2: "why that one?" right after "What comes after E?" first says why the chosen chord was picked, from
+    the theory facts: "I picked A after E because A is the IV chord in E major: the subdominant, ..."."""
+    picked = (last or {}).get("picked")
+    if not settings.V2 or not picked or len(prog) < 2 or prog[-1] != picked:
+        return ""
+    if req.explanation_type not in ("why", "role") or (req.focus and req.focus != picked):
+        return ""
+    if list((last or {}).get("progression") or []) != prog or not tf.in_key(picked, key):
+        return ""
+    num, _, job = tf.role(picked, key)[:3]
+    return f"I picked {picked} after {prog[-2]} because {picked} is the {num} chord in {key}: {job}.\n\n"
+
+
+def do_explanation(req, model, user_text, last=None, **_):
     prog = req.chords[:MAX_EXPLAIN_CHORDS]
     key, note = req.key, ""
     kind = req.explanation_type
@@ -1360,6 +1386,7 @@ def do_explanation(req, model, user_text, **_):
         note += f"\n\nI changed {old} to {new}. Both do the same kind of job in {key}, so the progression still works."
     text, report, retries, status = explain(model, key, prog, user_text)
     report["question_type"] = kind
+    text = picked_reason(req, last, key, prog) + text
     nums = m21g.roman_numerals(prog, key)
     return {"status": status, "key": key, "progression": prog, "roman_numerals": nums, "explanation": text,
             "text": f"{numerals_text(prog, nums)} in {key}.\n\n{text}{note}", "note": note, "retry_count": retries,
@@ -2114,6 +2141,8 @@ def answer(body, engine, memory, on_event=None):
     t = time.perf_counter()
     progression_answer = intent in ("progression_generation", "progression_explanation", "next_chord")
     remembered = {"key": out.get("key"), "progression": prog} if progression_answer and prog else None
+    if settings.V2 and remembered and intent == "next_chord" and display:
+        remembered["picked"] = display
     if out.get("concept"):
         remembered = {"concept": out["concept"]}
     elif intent == "concept" and display:

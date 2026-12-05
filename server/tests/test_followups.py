@@ -582,7 +582,9 @@ def test_make_it_sadder_uses_only_open_chords(make_client):
 
 
 def test_a_model_progression_with_a_barre_chord_is_rejected_for_a_beginner():
-    assert tutor.only_open_chords('["Em", "Am", "Bm", "C"]', []) == ""
+    # the barre chord Bm is left out; with fewer than 3 open chords left, the try is rejected
+    assert tutor.ap.read_progression(tutor.only_open_chords('["Em", "Am", "Bm", "C"]', [])) == ["Em", "Am", "C"]
+    assert tutor.only_open_chords('["Em", "Bm", "Em", "Bm"]', []) == ""
     assert tutor.only_open_chords('["Em", "Am", "D", "C"]', []) != ""
 
 

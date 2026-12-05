@@ -273,3 +273,50 @@ def test_a_chord_outside_the_key_gets_the_program_fact_and_no_model(client, mess
 @pytest.mark.parametrize("key_text", ["A minor", "Am"])
 def test_the_minor_key_word_is_read_whole(client, key_text):
     assert "In A minor, the V chord is E" in ask(client, f"What is the V of {key_text}?")["text"]
+
+
+# ---- part 4: fewer Safe Defaults from side sentences, "make it easier" with a barre chord, "why that one?" ---------
+
+def test_a_side_sentence_about_another_chord_is_dropped():
+    key, prog = "E major", ["E", "A"]
+    facts = tutor.tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}")
+    good = ("E is I, the tonic, the chord that feels like home. A is IV, the subdominant, it moves the music away "
+            "from home. Together these chords tend to feel bright.")
+    text, dropped = tutor.drop_wrong_tips(good + " Next, find D, the V chord.", facts, key, prog)
+    assert dropped == ["Next, find D, the V chord."] and text == good
+
+
+def test_the_evaluated_version_keeps_the_side_sentence(evaluated):
+    key, prog = "E major", ["E", "A"]
+    facts = tutor.tf.add_facts(f"key: {key}; progression: {' - '.join(prog)}")
+    text = "E is I, the tonic. A is IV, the subdominant. Next, find D, the V chord."
+    assert tutor.drop_wrong_tips(text, facts, key, prog) == (text, [])
+
+
+def test_make_it_easier_leaves_out_the_barre_chord():
+    text = tutor.only_open_chords(' ["C", "Am", "F", "G", "C", "Am", "F", "G"]', [])
+    assert tutor.ap.read_progression(text) == ["C", "Am", "G", "C", "Am", "G"]
+
+
+def test_make_it_easier_still_rejects_too_few_open_chords():
+    assert tutor.only_open_chords(' ["Am", "F", "Am", "F"]', []) == ""
+    assert tutor.only_open_chords(' ["Am", "F", "C", "Am", "F", "C"]', []) == ""
+
+
+def test_make_it_easier_does_not_give_the_same_chords_again():
+    assert tutor.only_open_chords(' ["C", "Am", "F", "G"]', ["C", "Am", "G"]) == ""
+
+
+def test_why_that_one_says_why_the_next_chord_was_picked(client):
+    d = ask(client, "What comes after E?")
+    picked = d["progression"][-1]
+    why = ask(client, "why that one?", session_id=d["sessionId"] if "sessionId" in d else d.get("session_id"))
+    num = tutor.tf.role(picked, d["key"])[0]
+    assert f"\n\nI picked {picked} after E because {picked} is the {num} chord in {d['key']}" in why["text"]
+
+
+def test_why_that_one_in_the_evaluated_version_has_no_new_sentence(make_client, evaluated):
+    with make_client() as c:
+        d = ask(c, "What comes after E?")
+        why = ask(c, "why that one?", session_id=d["sessionId"] if "sessionId" in d else d.get("session_id"))
+        assert "I picked" not in why["text"]
