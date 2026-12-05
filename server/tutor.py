@@ -685,6 +685,14 @@ def do_chord_list(req, model=None, user_text=""):
                 "to see the 60 chords I can show you.")
         return dict(fixed_reply(text, report), suggestions=["Show me all the chords"])
     text = chord_list_text(chords, flt)
+    near = flt.get("near_key")
+    in_key = [c for c in tf.key_chord_names(near, tf.KEY_CHORDS) if c in chords] if near else []
+    if in_key:  # after a progression: the chords of its key first ("hard chords" after D major -> Bm and F#m)
+        nums = m21g.roman_numerals(in_key, near)
+        text = (f"For your progression in {near}, these {filter_name(flt)} fit the key: "
+                + ", ".join(f"{c} ({n})" for c, n in zip(in_key, nums)) + ". Start with them.\n\n" + text)
+        chords = in_key + [c for c in chords if c not in in_key]
+        report["near_key"] = {"key": near, "chords": in_key}
     # The chat draws up to 8 chords as diagrams. The full list is in the text and in the chord library.
     shown = chords[:8]
     out = {"status": "ok", "key": None, "explanation": text, "text": text, "progression": shown,

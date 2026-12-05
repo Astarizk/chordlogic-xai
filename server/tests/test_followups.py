@@ -596,3 +596,44 @@ def test_the_evaluated_version_keeps_barre_chords_for_beginners(evaluated, make_
     with make_client("broken") as c:
         d = ask(c, "Give me a beginner progression in D major")
     assert d["progression"] == ["D", "A", "Bm", "G"]
+
+
+# ---- "What about hard chord recommendation" after a progression -------------------------------------------------
+
+LAST_D = {"key": "D major", "progression": ["D", "G", "Bm", "A"], "kind": "progression"}
+HARD_FOLLOW_UPS = ["What about hard chord recommendation", "what about hard chords",
+                   "how about harder chord recommendation", "and some difficult chords?", "recommend me hard chords",
+                   "harder ones?", "any hard chord suggestions?", "suggest some difficult chords",
+                   "can you recommend a hard chord", "then some advanced chords", "What about challenging chords?"]
+
+
+@pytest.mark.parametrize("message", HARD_FOLLOW_UPS)
+def test_a_hard_chord_request_after_a_progression_gives_the_level_3_list(message):
+    req = read_request(message, LAST_D)
+    assert (req.intent, req.chord_group) == ("chord_lookup", "list"), message
+    assert req.chord_filter["level"] == 3 and req.chord_filter["near_key"] == "D major", message
+
+
+@pytest.mark.parametrize("message", HARD_FOLLOW_UPS)
+def test_a_hard_chord_request_with_no_progression_gives_the_level_3_list(message):
+    req = read_request(message)
+    assert req.chord_group == "list" and req.chord_filter["level"] == 3, message
+
+
+def test_make_it_easier_is_still_a_progression_follow_up():
+    assert read_request("Make it easier", LAST_D).intent == "progression_generation"
+
+
+def test_hard_chords_after_d_major_put_the_keys_chords_first(client):
+    first = ask(client, "Give me a progression in D major")
+    d = ask(client, "What about hard chord recommendation", first["session_id"])
+    assert d["intent"] == "chord_lookup"
+    assert "For your progression in D major, these Level 3" in d["text"]  # after the model's short note
+    assert "Bm (vi)" in d["text"] and "F#m (iii)" in d["text"]
+    assert d["progression"][:2] == ["F#m", "Bm"] or d["progression"][:2] == ["Bm", "F#m"]
+
+
+@pytest.mark.parametrize("message", ["What about hard chord recommendation", "harder ones?"])
+def test_the_evaluated_version_keeps_its_old_reading_of_recommendations(evaluated, message):
+    req = read_request(message, LAST_D)
+    assert req.chord_filter is None or "near_key" not in req.chord_filter

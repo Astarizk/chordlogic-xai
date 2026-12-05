@@ -135,6 +135,9 @@ _ONE_CHORD_RE = re.compile(r"\b(?:a|an|one)\s+(?:\w+\s+){0,2}chord\b(?!\s+list)"
 _KEY_LIST_WORDS = ("all", "every", "list", "which", "what")
 # version 2: "show me the chords in A minor" and "I want to learn the chords in G" ask for the list too
 _KEY_LIST_WORDS_V2 = ("show", "see", "display", "learn", "teach")
+# version 2: "hard chord recommendation", "suggest some difficult chords", "and then?" also ask for a list
+_LIST_WORDS_V2 = ("recommend", "recommends", "recommended", "recommendation", "recommendations", "suggest", "suggests",
+                  "suggested", "suggestion", "suggestions", "idea", "ideas", "then", "good")
 _FILLER_WORDS = frozenset(
     "a about again am an and are at be can could do does explain fretbot for good hello help hey hi hola how i im in is it "
     "kumusta me more morning afternoon evening much my next of on please po simple simpler simply so tell thank thanks "
@@ -529,6 +532,9 @@ def find_chord_list(text, key=None):
     "what are 7th chords?" (that asks what they are)."""
     if settings.V2:
         text = re.sub(r"\bI'd\b", "I would", text, flags=re.I)  # "I'd like to see the barre chords"
+        text = re.sub(r"\bhow about\b", "what about", text, flags=re.I)  # "how about harder chords?"
+        if _first_match(_list_words(text), clw.LEVEL_WORDS):
+            text = re.sub(r"\bones\b", "chords", text, flags=re.I)  # "harder ones?"
     words = _list_words(text)
     if not any(_has(words, w) for w in clw.CHORD_WORDS) and not _has(words, "chord list"):
         return None
@@ -553,9 +559,10 @@ def find_chord_list(text, key=None):
     allowed = set(clw.OTHER_OK_WORDS) | set(clw.LIST_WORDS) | set(clw.CHORD_WORDS) | {
         w for group in (*clw.LEVEL_WORDS.values(), *clw.TYPE_WORDS.values(), *clw.SHAPE_WORDS.values())
         for p in group for w in p.split()}
-    if set(words.split()) - allowed:
+    list_words = clw.LIST_WORDS + (_LIST_WORDS_V2 if settings.V2 else ())
+    if set(words.split()) - allowed - set(list_words):
         return None  # another word ("what is the HOME chord") means it asks something else
-    has_list_word = any(_has(words, w) for w in clw.LIST_WORDS)
+    has_list_word = any(_has(words, w) for w in list_words)
     if not (has_list_word or level or kind is not None or shape):
         return None
     # "show me a minor chord" asks for one chord: the extra words count only with "chords" ("the chords in A minor")
@@ -704,6 +711,10 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         # "Make it sadder" after a progression: a new progression from the same key (tutor.py moves to the
         # relative key when the mood asks for it)
         req.intent, req.key, req.key_source = "progression_generation", last.get("key"), "session"
+    elif settings.V2 and has_last and last_kind == "progression" and not chords and not req.key \
+            and chord_list is not None and chord_list["level"] is not None:
+        # "What about hard chord recommendation?" after a progression: the level list, the key's chords first
+        req.intent, req.chord_group, req.chord_filter = "chord_lookup", "list", dict(chord_list, near_key=last.get("key"))
     elif settings.V2 and has_last and last_kind == "progression" and no_new_names and _EASIER_FOLLOW_RE.search(t) \
             and is_follow_up(t):
         # "Make it easier" after a progression: a new one with open chords only (tutor.do_generation)
