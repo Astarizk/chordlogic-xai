@@ -23,8 +23,7 @@ __pycache__/
 
 # Model files are too big for GitHub. Some groupmates keep these folders inside the clone (docs/GROUPMATE_SETUP.md),
 # so they must never be committed.
-ChordLogic-Local/
-ChordLogic DataPrePro & Model/
+
 FretBot_Model/
 *.gguf
 *.zip
