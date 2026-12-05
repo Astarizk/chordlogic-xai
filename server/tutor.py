@@ -43,8 +43,8 @@ import music21_guard as m21g
 import theory_facts as tf
 from engine import TEACHER_PROMPT, teacher_prompt  # noqa: F401
 from glossary import GLOSSARY, suggestions_for
-from intent import (MOOD_WORDS, find_key, infer_key, is_pure_greeting, misspelled_music_words, numerals_to_chords,
-                    read_request, without_long_quotes)
+from intent import (MOOD_WORDS, find_key, has_non_latin, infer_key, is_pure_greeting, misspelled_music_words,
+                    numerals_to_chords, read_request, without_long_quotes)
 from memory import new_session_id
 
 log = logging.getLogger("chordlogic")
@@ -67,6 +67,17 @@ WELCOME_TEXT = ("Hi! I'm FretBot, your guitar buddy. I'm here to help you learn 
 OUT_OF_SCOPE_TEXT = ("Sorry, that's outside what I can help with. I'm FretBot, and I only know about guitar chords and "
                      f"beginner music theory. Here are some things you can ask me:\n\n{EXAMPLE_QUESTIONS}")
 NOT_SURE_TEXT = "I'm not sure what you mean. Did you mean:"
+# Version 2: a message in another language, or one that asks for another language. No model.
+ENGLISH_ONLY_TEXT = ("Sorry, I can only answer in English. I'm FretBot, and I teach guitar chords and beginner music "
+                     "theory in English. You can ask me, for example:\n\n"
+                     "- Give me a chord progression in A minor\n"
+                     "- Show me an Am chord")
+# Version 2: a chord name with symbols or numbers stuck to it ($"#1*#Am, Am123), or the word "chord" with no question.
+UNREADABLE_TEXT = ("I couldn't read that chord name. I can only use the 60 chords in my list, written like G, Am, C#m, "
+                   "F#m7, Bb or D/F#. You can ask me, for example:\n\n"
+                   "- Give me a chord progression in G major\n"
+                   "- Show me an Am chord\n"
+                   "- Show me all the chords")
 MAX_GUESSES = 3
 DEFAULT_GUESSES = ("What are the easiest beginner chords?", "Give me a beginner chord progression in G major",
                    "How do I start learning guitar?")
@@ -262,6 +273,8 @@ def live_problems(text, prog):
             problems.append(problem("outside_60_chords", name))
         if _OFF_TOPIC_RE.search(text):
             problems.append(problem("off_topic", _OFF_TOPIC_RE.search(text).group(0)))
+        if has_non_latin(text):  # FretBot answers only in English
+            problems.append(problem("not_english", "letters of another script"))
     if _INTERNAL_NAME_RE.search(text):
         problems.append(problem("internal_name", _INTERNAL_NAME_RE.search(text).group(0)))
     if _THIS_SONG_RE.search(text):
@@ -849,6 +862,18 @@ def start_on(prog, chord):
     return prog[i:] + prog[:i]
 
 
+def spelled_like(key, chords):
+    """Version 2: the key spelled the way the learner spelled the chords. "A progression with G#" is in G# major, not
+    Ab major, so the answer does not show Ab and G# as two chords."""
+    tonic, mode = key.split()
+    roots = [tf.CHORD_PARTS_RE.match(c).group(1) for c in chords]
+    if "b" in tonic and any("#" in r for r in roots):
+        tonic = tf.SHARP_SPELLING[tf.PITCH_CLASS[tonic]]
+    elif "#" in tonic and any(r.endswith("b") for r in roots):
+        tonic = tf.FLAT_SPELLING[tf.PITCH_CLASS[tonic]]
+    return f"{tonic} {mode}"
+
+
 def generate_around(req, model, user_text, **rest):
     """"Give me a progression with D and E": the model tries to write one that uses the chords, under the same checks
     as any generated progression (3-8 chords, 3 different, in the key, in the dictionary). Chords that fit no one key
@@ -856,6 +881,8 @@ def generate_around(req, model, user_text, **rest):
     required, key, note = req.must_include, req.key, ""
     if not key:
         key, req.key_source = infer_key(required), "inferred"
+        if settings.V2:
+            key = spelled_like(key, required)
     if ap.check_progression(build_around(key, required), key):
         req.chords, req.key, req.key_source = required, key, req.key_source
         out = do_explanation(req, model, user_text, **rest)
@@ -935,6 +962,22 @@ def only_open_chords(text, last_prog):
         log.info("rejected try ['not_easier']: %s", prog)
         return ""
     return text
+
+
+def not_the_same(text, last_prog):
+    """"Give me another one": a written progression with the same chords as the last answer comes back empty, so the
+    pipeline's check rejects it and the model tries again."""
+    prog = ap.read_progression(text)
+    if prog and prog == last_prog:
+        log.info("rejected try ['same_as_last']: %s", prog)
+        return ""
+    return text
+
+
+def keeps_sharp_or_flat(key, user_text):
+    """Version 2: True when a mood follow-up should stay near a sharp or flat key the learner chose (G# major, Bb major,
+    C# minor). The learner did not ask for easy chords, so FretBot does not jump to an easy key."""
+    return bool(key) and key.split()[0][1:] in ("#", "b") and not _BEGINNER_ASK_RE.search(user_text)
 
 
 def all_open(prog):
@@ -1067,12 +1110,23 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
         choices = [k for k in (SAD_DEFAULT_KEYS if sad else DEFAULT_KEYS) if k != last_key]
         key = random.choice(choices)
         req.key_source = "default"
+    elif req.mood and req.key_source == "session" and (MOOD_WORDS[req.mood] == "sad") != key.endswith("minor") \
+            and settings.V2 and keeps_sharp_or_flat(key, user_text):
+        # "Make it sadder" after G# major: the learner chose a sharp key, so it stays close: its relative minor
+        # (F minor), with the chords of that key, not a jump to an easy key like A minor
+        old_key, key = key, related_key(key)
+        mode = "minor" if key.endswith("minor") else "major"
+        note = f"\n\nYou asked for a {'sadder' if mode == 'minor' else 'brighter'} sound, so I moved from {old_key} to " \
+               f"its relative {mode} key, {key}. It uses the same notes as {old_key}."
     elif req.mood and req.key_source == "session" and (MOOD_WORDS[req.mood] == "sad") != key.endswith("minor"):
         # "Make it sadder" after a progression in G major: a minor key with easy open chords (E minor here)
         old_key, key = key, easy_mood_key(key, MOOD_WORDS[req.mood] == "sad")
         note = f"\n\nYou asked for a {'sadder' if key.endswith('minor') else 'brighter'} sound, so I moved from {old_key} " \
                f"to {key}, a {'minor' if key.endswith('minor') else 'major'} key with easy open chords."
     open_only = wants_open_chords(req, user_text)
+    if open_only and req.mood and not req.easier and req.key_source == "session" and settings.V2 \
+            and keeps_sharp_or_flat(req.key, user_text):
+        open_only = False  # the sharp or flat key stays, so its barre chords stay too
     if open_only:  # beginner, easy, sad or "make it easier": only open chords (checked in write_progressions)
         why = "an easier one" if req.easier else "a sad progression for a beginner" if req.mood and \
             MOOD_WORDS[req.mood] == "sad" else "a beginner progression"
@@ -1081,7 +1135,7 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
             note += f"\n\nYou asked for {why}, so I moved from {old_key} to {key}, where every chord is an open chord."
         elif req.easier:
             note = "\n\nYou asked for an easier one, so this progression uses only open chords."
-    last_prog = list((last or {}).get("progression") or []) if req.easier else []
+    last_prog = list((last or {}).get("progression") or []) if req.easier or req.another else []
     item = {"key": key, "question": ap.app_question(key, GENERATION_INSTRUCTION.format(key=key))}
     keep_sevenths, originals = bool(_ASKS_SEVENTHS_RE.search(user_text)), []
     if req.key_follow_up:  # the model cannot follow "how about A major" alone, so it gets the whole request
@@ -1091,6 +1145,8 @@ def do_generation(req, model, memory_records, user_text, last=None, **rest):
         texts = [model.progression(q, p) for q, p in zip(questions, prefixes)]
         texts = texts if keep_sevenths else [simplify_written_chords(t, originals) for t in texts]
         texts = [only_study_chords(t) for t in texts]
+        if req.another:  # "give me another one": not the same chords again
+            texts = [not_the_same(t, last_prog) for t in texts]
         return [only_open_chords(t, last_prog) for t in texts] if open_only else texts
 
     def write_explanations(questions, attempt):
@@ -1610,6 +1666,10 @@ def outside_list_reply(chord):
 def do_help(req, user_text="", model=None, last=None, **_):
     """A greeting or a guitar message with no task: a fixed welcome, no model. A chord outside the beginner dictionary
     ("Cadd9") gets the simple chord on the same root instead."""
+    if req.topic == "english_only":
+        return fixed_reply(ENGLISH_ONLY_TEXT, {"source": "fixed text", "topic": "english_only"})
+    if req.topic == "unreadable":
+        return fixed_reply(UNREADABLE_TEXT, {"source": "fixed text", "topic": "unreadable", "junk": req.junk})
     if req.topic == "start":
         return fixed_reply(START_TEXT, {"source": "fixed text", "topic": "start"})
     if req.topic == "confused":

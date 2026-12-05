@@ -26,6 +26,7 @@ Intents:
 # =====================================================================================================
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 import settings  # noqa: F401  (puts model_code/ on the import path first)
@@ -174,6 +175,13 @@ _NEXT_V2_RE = re.compile(_NEXT_RE.pattern[:-3] + r"|what'?s next|what is next|th
 _FOLLOW_UP_RE = re.compile(r"\b(?:it|this|that|these|those|them|one|ones|version|again|another|instead|more|else|"
                            r"easier|harder|simpler|sadder|happier|brighter|darker|slower|faster|next|then)\b", re.I)
 MAX_FOLLOW_UP_WORDS = 10
+# Version 2: "a G# chord progression": the chord right before "chord progression" names the key
+_CHORD_PROGRESSION_KEY_RE = re.compile(r"(?<![A-Za-z0-9#/])([A-G][#b]?)(m)?\s+chord\s+progressions?\b")
+# Version 2: "give me another one", "one more", "a different one": a new progression in the same key as the last one
+_ANOTHER_RE = re.compile(r"\b(?:another|one more|different|new|again|else|similar)\b", re.I)
+# Version 2: "explain the progression", "explain these chords": the progression of the last answer
+_THE_PROGRESSION_RE = re.compile(r"\b(?:the|that|this|my|your|these|those) (?:progression|chords)\b", re.I)
+_CHORD_WORD_RE = re.compile(r"\bchords?\b", re.I)
 
 # Version 2 teacher advice. The model answers these with facts the program works out (tutor.do_advice).
 # "Bm is too hard. What can I play instead?": an easier chord with the same job
@@ -275,6 +283,8 @@ class Request:
     mood: str | None = None             # "a happy progression": the mood word, read on the progression route only
     easier: bool = False                # "Make it easier" after a progression (version 2)
     advice: str | None = None           # version 2 teacher advice: easier_chord, switch, learn_first, why_chord, need_key
+    junk: list[str] = field(default_factory=list)  # version 2: words like $"#1*#Am that are not clean chord names
+    another: bool = False               # version 2: "give me another one" after a progression (same key, new chords)
 
 
 # Version 2: "c chord pls", "g7 chord": a chord name typed in lowercase, right before the word "chord". A lone "a" is
@@ -287,6 +297,10 @@ _LOWER_AFTER_VERB_RE = re.compile(r"\b((?:play|learn|show me|teach me)\s+(?:the\
                                   r"(?![A-Za-z0-9#/'])")
 
 
+# "a chord progression of g#", "the key of bb": a key name in lowercase right after these words
+_LOWER_KEY_RE = re.compile(r"\b((?:progressions?\s+(?:of|in|for|on)|key of)\s+)([a-g])(#|b)?(m)?(?![A-Za-z0-9#/'])")
+
+
 def capitalize_chord_names(text):
     def fix(m):
         if m.group(1) == "a" and not (m.group(2) or m.group(3)):
@@ -295,9 +309,72 @@ def capitalize_chord_names(text):
 
     def fix_after_verb(m):
         if m.group(2) == "a" and not (m.group(3) or m.group(4)):
-            return m.group(0)  # "play a song"
+            return m.group(0)  # "play a song", "a progression for a beginner"
         return m.group(1) + m.group(2).upper() + (m.group(3) or "") + (m.group(4) or "")
-    return _LOWER_AFTER_VERB_RE.sub(fix_after_verb, _LOWER_CHORD_RE.sub(fix, text))
+    text = _LOWER_AFTER_VERB_RE.sub(fix_after_verb, _LOWER_CHORD_RE.sub(fix, text))
+    return _LOWER_KEY_RE.sub(fix_after_verb, text)
+
+
+# ---- version 2: FretBot answers only in English -------------------------------------------------------------------
+_LANGUAGES = ("japanese|nihongo|chinese|mandarin|cantonese|korean|tagalog|filipino|bisaya|cebuano|ilocano|spanish|"
+              "french|german|italian|portuguese|russian|arabic|hindi|thai|vietnamese|indonesian|malay|dutch|turkish|"
+              "polish|greek|hebrew|swedish|norwegian|danish|finnish|ukrainian|bengali|urdu|tamil|persian|farsi|swahili")
+# "in Japanese", "to Tagalog", "Korean translation", "translate", "en español". Not "a Spanish guitar" or
+# "in Japanese style": those are about music.
+_OTHER_LANGUAGE_RE = re.compile(
+    rf"\b(?:in|into|to|speak|speaking|answer|reply|write)\s+(?:the\s+|in\s+)?(?:{_LANGUAGES})\b"
+    r"(?!\s+(?:style|guitar|scales?|music|modes?|sound|feel|flavou?r|songs?|progressions?|chords?))|"
+    rf"\b(?:{_LANGUAGES})\s+(?:language|translation|version|please)\b|\btranslat(?:e|ed|ing|ion|ions)\b|"
+    r"\b(?:other|another|different) languages?\b|\bin my (?:own )?language\b|"
+    r"\ben (?:español|espanol|français|francais|inglés|ingles)\b|\bauf deutsch\b|\bsa tagalog\b", re.I)
+# Letters whose names start with these are fine. Any other letter (Japanese, Chinese, Korean, Cyrillic, Greek, Arabic,
+# Thai and others) is another script.
+_LATIN_LETTER_NAMES = ("LATIN", "FEMININE ORDINAL", "MASCULINE ORDINAL", "MICRO SIGN")
+
+
+def has_non_latin(text):
+    """True if the text has a letter that is not a Latin letter ("コード", "аккорд", "和弦")."""
+    return any(ch.isalpha() and not unicodedata.name(ch, "").startswith(_LATIN_LETTER_NAMES) for ch in text)
+
+
+def asks_other_language(text):
+    """True for a message in another script, or one that asks for another language ("in Japanese", "translate")."""
+    return has_non_latin(text) or bool(_OTHER_LANGUAGE_RE.search(text))
+
+
+# ---- version 2: chord names with junk stuck to them ----------------------------------------------------------------
+# A chord name in the message must be a clean name: G#, C#m, F#m7, D/F#, Bb. A word with symbols or numbers stuck to
+# a chord letter ($"#1*#Am, Am123, ##G, G#$) is not a chord, and neither is a word made only of symbols ($#@).
+_JUNK_SYMBOLS = set("$%^&*@#~|\\<>{}[]=+_`\"")
+_TOKEN_SPLIT_RE = re.compile(r"[\s,–—]+|(?<=[A-Za-z0-9#])-(?=[A-Za-z])")
+_EDGE_PUNCT = ".,!?;:'\"()“”‘’"
+# Real chord names outside the study's list (E5, C7#9, G13, Dsus4) are not junk: they get the "not in my list" reply.
+_OTHER_CHORD_NAME_RE = re.compile(r"[A-G][#b]?(?:m|maj|min|dim|aug|sus|add)?\d{1,2}(?:[#b]\d{1,2}|sus\d|add\d{1,2})*"
+                                  r"(?:/[A-G][#b]?)?")
+
+
+def junk_chord_tokens(text):
+    """The words of the message that look like a chord name with junk stuck to it, or are only symbols."""
+    junk = []
+    for raw in _TOKEN_SPLIT_RE.split(text):
+        token = raw.strip(_EDGE_PUNCT)
+        if not token or tf.CHORD_RE.fullmatch(token) or _UNSUPPORTED_RE.fullmatch(token) \
+                or _OTHER_CHORD_NAME_RE.fullmatch(token):
+            continue
+        letter = bool(re.search(r"[A-G]", token))
+        digit = any(ch.isdigit() for ch in token)
+        symbols = any(ch in _JUNK_SYMBOLS for ch in token)
+        only_symbols = not any(ch.isalnum() for ch in token)
+        if (symbols and (letter or digit or only_symbols)) or (letter and digit):
+            junk.append(raw)
+    return junk
+
+
+def without_junk(text, junk):
+    """The text with the junk words blanked out."""
+    for token in junk:
+        text = text.replace(token, " ", 1)
+    return re.sub(r"\s{2,}", " ", text).strip()
 
 
 def normalize(text):
@@ -633,11 +710,24 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     """last: the previous answer of the session ({"key", "progression"}) or None. task_type, key, genre: optional
     fields of the API request; they win over what the text says."""
     t = without_long_quotes(normalize(text))
+    junk = []
     if settings.V2:
+        if asks_other_language(t):  # "chord progression of Am in Japanese", "ギターのコード": English only, no model
+            return Request(intent="help", topic="english_only")
+        junk = junk_chord_tokens(t)
+        if junk:  # "Give me a $"#1*#Am chord progression": the junk words are not read as chords or keys
+            t = without_junk(t, junk)
         t = capitalize_chord_names(t)
     keys = find_keys(t)
     found_key = keys[0][0] if keys else None
     chord_text = without_keys(t, keys)
+    if settings.V2 and not found_key and (named := _CHORD_PROGRESSION_KEY_RE.search(chord_text)):
+        # "Give me a G# chord progression": G# names the key (G# major), when no other chord is named
+        a, b = named.start(1), named.end(2) if named.group(2) else named.end(1)
+        rest = chord_text[:a] + " " * (b - a) + chord_text[b:]
+        new_key = _key_name(named.group(1)[0], named.group(1)[1:], "minor" if named.group(2) else "major")
+        if new_key and not find_chords(rest):
+            found_key, keys, chord_text = new_key, [(new_key, (a, b))], rest
     chords = find_chords(chord_text)
     req = Request(intent="help", genre=genre or find_genre(t), unsupported=_UNSUPPORTED_RE.findall(t))
     req.concepts = find_concepts(t)
@@ -777,7 +867,7 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         else:
             req.intent = "chord_lookup"
     elif (explain or _CONFUSED_RE.search(t)) and has_last and not _GENERATE_RE.search(t) \
-            and (_THIS_RE.search(t) or not prog_words):
+            and (_THIS_RE.search(t) or not prog_words or (settings.V2 and _THE_PROGRESSION_RE.search(t))):
         req.intent, req.uses_last = "progression_explanation", True  # "give me one and explain it" asks for a new one
     elif asks_for_progression(t, req.key):
         req.intent = "progression_generation"
@@ -815,4 +905,20 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
     req.chords = chords
     if req.intent == "progression_generation":
         req.mood = find_mood(t)
+    if settings.V2:
+        if req.intent == "progression_generation" and not req.key and not req.must_include and has_last \
+                and last_kind == "progression" and _ANOTHER_RE.search(t):
+            # "Give me another one" after a progression in G# major: a new one, still in G# major
+            req.key, req.key_source, req.another = last.get("key"), "session", True
+        req.junk = junk
+        named = chords or req.key or req.must_include or req.subject or req.unsupported or req.chord_group
+        if junk and not named and (req.intent != "out_of_scope" or any(re.search(r"[A-G]", j) for j in junk)):
+            # only junk where a chord name should be: a fixed reply, no model
+            return Request(intent="help", topic="unreadable", junk=junk)
+        if req.intent == "help" and not (req.topic or req.unsupported or req.advice or named) \
+                and _CHORD_WORD_RE.search(t) and not misspelled_music_words(t) and not is_pure_greeting(t):
+            # "chords", "asdf chords": the word "chord" alone is not a question, so no model call
+            rest = _CHORD_WORD_RE.sub(" ", t)
+            if not (_MUSIC_RE.search(rest) or _QUESTION_CLAUSE_RE.search(rest) or (has_last and is_follow_up(t))):
+                return Request(intent="help", topic="unreadable", junk=junk)
     return req
