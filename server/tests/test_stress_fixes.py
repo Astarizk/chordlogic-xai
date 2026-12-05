@@ -259,7 +259,8 @@ def test_a_secondary_dominant_is_worked_out(client):
 
 def test_a_job_question_about_a_key_is_answered(client):
     d = ask(client, "Is E major the dominant of A minor?")
-    assert d["text"].split("\n\n")[-1].startswith("Yes. In A minor, the V chord is E")
+    assert "Yes. In A minor, the V chord is E" in d["text"]
+    assert d["relatedChords"] and all(tutor.tf.in_key(c, "A minor") for c in d["relatedChords"])
 
 
 @pytest.mark.parametrize("message,num", [("Why is Bb in C major?", "bVII"), ("Why is F# in C major?", "#IV")])

@@ -1895,8 +1895,9 @@ def numeral_of_key_reply(req):
         near = chord_library.nearest_study_chord(chord)
         text += f" {chord} is not in my list of 60 chords" + (f", so try {near} instead." if near else ".")
         return dict(fixed_reply(text, report), key=key)
-    return dict(fixed_reply(text, report), key=key, progression=[chord], related=related_chords(chord),
-                display=chord, intent="concept")
+    others = [c for c in tf.key_chord_names(key, tf.KEY_CHORDS) if c != chord and chord_library.in_study(c)][:3]
+    return dict(fixed_reply(text, report), key=key, progression=[chord], related=others, display=chord,
+                intent="concept")
 
 
 def do_help(req, user_text="", model=None, last=None, **_):
