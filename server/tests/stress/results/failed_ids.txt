@@ -1,0 +1,16 @@
+next-A#
+next-A#7
+next-A#m
+next-Am7
+next-Bbmaj7
+next-Bm7
+next-C#
+next-Cm7
+next-D#
+next-D#7
+next-Fmaj7
+next-G#
+next-G#7
+next-Gmaj7
+prog-A#m
+prog-C7

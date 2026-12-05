@@ -7,6 +7,9 @@ Run from the server folder:
     .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py questions   (about 120 hard questions, real model)
     .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py chords      (the 60-chord sweep, real model)
     .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py rules       (lookups and rule checks, no model)
+    .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py questions_after   (the same questions, fixed code)
+    .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py chords_retest     (sweep items in retest_ids.txt again)
+    .venv\\Scripts\\python tests\\stress\\stress_2026-12-05.py chords12    (12 chords only, the short sweep)
 Then: .venv\\Scripts\\python tests\\stress\\check_2026-12-05.py   (automatic checks and the tables)
 """
 
@@ -23,6 +26,8 @@ OUT = HERE / "results" / f"{PART}.jsonl"
 
 os.environ["CHORDLOGIC_MODEL_MODE"] = "mock" if PART == "rules" else "llamacpp"
 os.environ["CHORDLOGIC_LLAMA_PORT"] = "8091"
+if PART == "questions_v1":  # the same questions on the evaluated version (CHORDLOGIC_V2=0)
+    os.environ["CHORDLOGIC_V2"] = "0"
 os.environ["CHORDLOGIC_RATE_LIMIT_PER_MINUTE"] = "100000"
 os.environ["CHORDLOGIC_SESSION_DIR"] = tempfile.mkdtemp(prefix="fretbot_stress_")
 sys.path.insert(0, str(HERE.parent.parent))
@@ -146,4 +151,7 @@ def run(items):
 
 
 if __name__ == "__main__":
-    run({"questions": Q, "chords": C, "chords12": C12, "rules": R}[PART])
+    retest = HERE / "results" / "retest_ids.txt"
+    ids = set(retest.read_text(encoding="utf-8").split()) if retest.exists() else set()
+    run({"questions": Q, "questions_after": Q, "questions_v1": Q, "chords": C, "chords12": C12, "rules": R,
+         "chords_retest": [c for c in C if c[0] in ids]}[PART])

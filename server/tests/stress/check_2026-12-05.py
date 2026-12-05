@@ -76,20 +76,26 @@ def same(a, b):
 def main():
     lines, read = [], []
     # ---- the hard questions
-    qs = load("questions")
-    lines.append("## Hard questions: automatic checks\n")
-    lines.append("| id | ask | intent | label | status | s | auto-check problems |")
-    lines.append("|---|---|---|---|---|---|---|")
+    # the questions were asked twice: before the fixes (questions) and after them (questions_after)
+    before = {(r["id"], i): a for r in load("questions") for i, a in enumerate(r["turns"])}
+    qs = load("questions_after") or load("questions")
+    lines.append("## Hard questions: automatic checks (after the fixes; before the fixes in the last column)\n")
+    lines.append("| id | ask | intent | label | status | s | auto-check problems | before the fixes |")
+    lines.append("|---|---|---|---|---|---|---|---|")
     for item in qs:
-        for a in item["turns"]:
+        for i, a in enumerate(item["turns"]):
             p = problems(a)
+            b = before.get((item["id"], i)) or {}
+            was = f"{b.get('intent')} / {b.get('status')}" if b else ""
             lines.append(f"| {item['id']} | {a['ask'][:70]} | {a.get('intent')} | {label(a)} | {a.get('status')} | "
-                         f"{a['seconds']} | {'; '.join(p)} |")
+                         f"{a['seconds']} | {'; '.join(p)} | {was} |")
             read.append(f"=== {item['id']} | {a['ask']}\n[{a.get('intent')} | {a.get('status')} | key {a.get('key')} | "
                         f"{a.get('progression')} | {a.get('roman_numerals')} | {a['seconds']}s]\n{a.get('text')}\n")
     # ---- the 60-chord sweep
     rules = {r["id"]: r["turns"][0] for r in load("rules")}
     chords = {r["id"]: r["turns"] for r in load("chords")}
+    retested = {r["id"]: r["turns"] for r in load("chords_retest")}
+    chords.update(retested)  # a failed sweep item asked again on the fixed code
     lines.append("\n## The 60 chords\n")
     lines.append("| chord | lookup | how to play | key ask | hard ask | next + follow-ups | progression + easier | "
                  "model s |")
@@ -130,7 +136,8 @@ def main():
                 issues.append(f"why-that-one does not name {new} ({why['intent']})")
             if again["intent"] != "next_chord" or not again_extends:
                 issues.append(f"what's next did not follow on ({again['intent']} {again.get('progression')})")
-            row.append("ok" if not issues else "; ".join(issues)[:120])
+            mark = " (retest)" if f"next-{x}" in retested else ""
+            row.append(("ok" if not issues else "; ".join(issues)[:120]) + mark)
             if issues:
                 fails.append((x, "next chain", nxt))
         else:
@@ -150,7 +157,8 @@ def main():
                 issues.append("easier moved key without saying so")
             if easier["intent"] != "progression_generation":
                 issues.append(f"easier route {easier['intent']}")
-            row.append("ok" if not issues else "; ".join(issues)[:120])
+            mark = " (retest)" if f"prog-{x}" in retested else ""
+            row.append(("ok" if not issues else "; ".join(issues)[:120]) + mark)
             if issues:
                 fails.append((x, "progression chain", prg))
         else:
@@ -169,7 +177,12 @@ def main():
                         f"{a.get('progression')} | {a.get('roman_numerals')} | {a['seconds']}s]\n{a.get('text')}\n")
     (RES / "checks.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (RES / "read_me.txt").write_text("\n".join(read), encoding="utf-8")
-    print(f"{len(fails)} chord-sweep failures; tables in results/checks.md")
+    safe = sum(a.get("status") == "safe_default" for r in qs for a in r["turns"])
+    print(f"{len(fails)} chord-sweep failures; {safe} Safe Defaults in {sum(len(r['turns']) for r in qs)} question "
+          "turns; tables in results/checks.md")
+    ids = sorted({f"{'next' if what == 'next chain' else 'prog'}-{x}" for x, what, _ in fails
+                  if what in ("next chain", "progression chain")})
+    (RES / "failed_ids.txt").write_text("\n".join(ids) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
