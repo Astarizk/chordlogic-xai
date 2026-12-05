@@ -603,6 +603,10 @@ def same_chord_name(chord):
     return NOTE_NUMBER[root], q or "", NOTE_NUMBER[bass] if bass else None
 
 
+_IT_LEVEL_CLAIM_RE = re.compile(rf"(?<![A-Za-z0-9#/])({tf.CHORD})\b[^.!?]{{0,40}}?\b(?:it|this chord) (?:is|'s) "
+                                r"(?:also )?(?:a |an |in )?(?:\w+ )?level (\d)", re.I)
+
+
 def list_note_problems(text, chords, question_input, key):
     """Everything wrong in the model's note on a chord list: a chord that is not in the list (an invented chord or a
     chord from outside the filter), a wrong open or barre claim, a wrong level, and the usual live checks. With a
@@ -634,6 +638,10 @@ def list_note_problems(text, chords, question_input, key):
     for m in _LEVEL_CLAIM_RE.finditer(text):
         if gc.shape(m.group(1)) and cl.chord_level(m.group(1)) != int(m.group(2)):
             problems.append(problem("chord_level", m.group(1), f"level {m.group(2)}"))
+    if settings.V2:  # "Cmaj7 because it is a level 1 chord": the level claim comes after "it"
+        for m in _IT_LEVEL_CLAIM_RE.finditer(text):
+            if gc.shape(m.group(1)) and cl.chord_level(m.group(1)) != int(m.group(2)):
+                problems.append(problem("chord_level", m.group(1), f"level {m.group(2)}"))
     if not key and re.search(r"\bprogressions?\b", text, re.I):  # a list has no order, so it is not a progression
         problems.append(problem("progression", None, "progression"))
     for kind, pattern in _NOTE_OFF_TOPIC_RES:

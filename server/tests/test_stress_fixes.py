@@ -413,3 +413,24 @@ def test_an_answer_that_lost_most_sentences_is_rejected():
 
 def test_the_evaluated_version_does_not_read_start_barre(evaluated):
     assert read_request("What if I start with bare chord?").topic != "start_barre"
+
+
+# ---- part 8: "What chord do you recommend?" ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("message", ["What chord do you recommend?", "Which chords should I learn first?",
+                                     "what chord should I start with"])
+def test_a_chord_recommendation_lists_the_level_1_chords(client, message):
+    d = ask(client, message)
+    assert d["intent"] == "chord_lookup" and "Cmaj7" not in d["relatedChords"]
+    assert all(tutor.cl.chord_level(c) == 1 for c in d["relatedChords"] + [d["displayChord"]] if c)
+
+
+def test_show_all_chords_still_lists_60(client):
+    assert "Here are all 60 chords" in ask(client, "Show me all the chords")["text"]
+
+
+def test_a_wrong_level_after_it_is_caught():
+    note = "FretBot recommends Cmaj7 because it is a level 1 chord, so it is a good first chord to master."
+    kinds = [p["type"] for p in tutor.list_note_problems(note, ["Cmaj7", "C"], "", None)]
+    assert "chord_level" in kinds
+    assert not tutor.list_note_problems("I recommend Em because it is a level 1 chord.", ["Em"], "", None)

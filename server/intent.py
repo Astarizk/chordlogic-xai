@@ -965,6 +965,8 @@ def read_v2_asks(t, chords, last, has_last, last_kind, last_chord):
     return None
 
 
+# "What chord do you recommend?", "Which chord should I learn first?", "Where do I start?" (version 2)
+_RECOMMEND_RE = re.compile(r"\b(?:recommend|suggest|first|start|begin)\w*\b", re.I)
 # "bare chord" and "bar chord" are typos of "barre chord" (version 2)
 _BARRE_TYPO_RE = re.compile(r"\b(?:bare|bar|bars|bares)(?= chords?\b)", re.I)
 # "What if I start with barre chords?", "Can I learn barre chords first?" (version 2): a fixed answer
@@ -1118,6 +1120,9 @@ def read_request(text, last=None, task_type=None, key=None, genre=None):
         req.advice, chords = "why_chord", chords[:1]
     elif not chords and chord_list is not None:
         # a list of chords from the chord library: all 60, or only the ones the filters ask for
+        if settings.V2 and _RECOMMEND_RE.search(t) and not any(chord_list.get(k) is not None
+                                                               for k in ("level", "type", "shape", "key")):
+            chord_list = dict(chord_list, level=1)  # "What chord do you recommend?": the Level 1 chords
         req.intent, req.chord_group, req.chord_filter = "chord_lookup", "list", chord_list
         if not chord_list["key"]:
             req.key, req.key_source = None, "none"
